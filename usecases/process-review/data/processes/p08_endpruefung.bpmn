@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p08" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Endpruefung_Steuergeraet" name="Endprüfung Steuergerät mit Nacharbeit" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Steuergerät montiert" />
+    <bpmn:serviceTask id="Task_Pruefung" name="Hochspannungs- und Funktionsprüfung" camunda:type="external" camunda:topic="pruefstand.hochspannung_funktion">
+      <bpmn:documentation>Eingaben: seriennummer. Prüft Isolationsfestigkeit und alle Ein-/Ausgänge. Setzt: testOk (Boolean), fehlercode (Text).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Test" name="Prüfung bestanden?" default="Flow_TestNein" />
+    <bpmn:userTask id="Task_Nacharbeit" name="Nacharbeit: defektes Bauteil tauschen">
+      <bpmn:documentation>Werker tauscht das Bauteil laut fehlercode.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Join" />
+    <bpmn:serviceTask id="Task_Pruefsiegel" name="Prüfsiegel und Typenschild anbringen" camunda:type="external" camunda:topic="etikett.drucken">
+      <bpmn:documentation>Das Prüfsiegel bestätigt dem Kunden die bestandene Endprüfung.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Fertigwaren" name="An Fertigwarenlager übergeben" camunda:type="external" camunda:topic="intralogistik.transport" />
+    <bpmn:endEvent id="EndEvent_1" name="Steuergerät freigegeben" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Pruefung" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Pruefung" targetRef="Gateway_Test" />
+    <bpmn:sequenceFlow id="Flow_TestJa" name="ja" sourceRef="Gateway_Test" targetRef="Gateway_Join">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${testOk}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_TestNein" name="nein" sourceRef="Gateway_Test" targetRef="Task_Nacharbeit" />
+    <bpmn:sequenceFlow id="Flow_NachNacharbeit" sourceRef="Task_Nacharbeit" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Gateway_Join" targetRef="Task_Pruefsiegel" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Pruefsiegel" targetRef="Task_Fertigwaren" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Fertigwaren" targetRef="EndEvent_1" />
+  </bpmn:process>
+</bpmn:definitions>

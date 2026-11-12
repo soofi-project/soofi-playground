@@ -1,0 +1,140 @@
+// opencode provider config (docker/agents.yml service "opencode", profile
+// "opencode"). The counterpart to hermes/config.yaml: it says which model the
+// agent talks to and how it reaches it. Mounted read-only and pointed at with
+// OPENCODE_CONFIG, so it is the container's config regardless of $HOME or the
+// workspace's own contents.
+//
+// .jsonc, not .json, purely so this file can carry comments like every other
+// tracked config here — opencode reads both (verified 2026-09-16 on 1.18.31).
+//
+// opencode is a CLIENT of this stack, not a backend: it has no
+// OpenAI-compatible API of its own, so unlike Hermes it cannot be a
+// litellm/config.yaml model_list entry and never shows up in Open WebUI's
+// picker. It reaches Soofi-S the same way everything else does — through the
+// LiteLLM gateway — and brings its own browser UI on port 4096 instead.
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // "<provider>/<model>". The model id is LiteLLM's model_name verbatim,
+  // spaces and parens included — verified to parse and to go out as
+  // "model": "Soofi-S (Agent Backend)" on the wire (2026-09-16).
+  //
+  // Soofi-S (Agent Backend) is the backend-neutral litellm/config.yaml entry
+  // already used by Hermes: one deployment per backend (vllm / llama-cpp)
+  // under one model_name, so this file does not change when the vllm <-> cpp
+  // profile is swapped. See litellm/config.yaml for the router tuning.
+  "model": "soofi/Soofi-S (Agent Backend)",
+
+  // Extra system instructions, prepended to every request. Points at the
+  // mounted opencode/instructions.md (docker/agents.yml), not at anything in
+  // the workspace, so it applies to every session regardless of what the
+  // agent is pointed at.
+  //
+  // EVERY BYTE of that file goes to the model — opencode does not strip
+  // comments, so an HTML comment there is prompt text. That is why the file
+  // holds the two rules and nothing else, and why their rationale lives here:
+  //   - shell state: the bash tool is stateless (a `cd` is gone by the next
+  //     call) though its description says otherwise; Soofi-S never sets
+  //     `workdir` by itself. The rule names `workdir` and absolute paths.
+  //   - finishing: Soofi-S's usual ending is a completion COMMAND
+  //     (`echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`) or a Terminus-2 JSON
+  //     block, where opencode ends a session only on a message without a tool
+  //     call. Without the rule a long run may never terminate.
+  // Until 2026-09-22 the file carried its rationale as an HTML comment,
+  // including those literal strings; that measurably primed the very endings
+  // it warned about.
+  "instructions": ["/config/instructions.md"],
+
+  // Harness-side workarounds for Soofi-S's agent-protocol habits: a
+  // persistent working directory for the bash tool, refusing echo-as-
+  // completion loops, and retrying a turn that wrote its action as text
+  // instead of calling a tool — or (since 2026-10-19) reported work
+  // although no tool had run yet. Path is
+  // relative to this file (/config). SOOFI_GUARD=0 in the environment turns
+  // it into a no-op. See opencode/plugins/soofi-guard.js.
+  "plugin": ["./plugins/soofi-guard.js"],
+
+  // The container is the sandbox, and /workspace is the whole of what it
+  // mounts for the agent — so leaving the SESSION directory is fine as long
+  // as it stays inside that mount. opencode's default asks for anything
+  // outside the session directory, and `opencode run` auto-rejects every ask,
+  // which ends the run on the spot. The trigger in practice is not a task
+  // that needs another directory but the model's own path confusion: the bash
+  // tool is stateless, so after a failed `cat` it tries `cd ..` to look
+  // around (2026-09-22). A `cd` anywhere outside /workspace
+  // (/config, /home/opencode with the session database) still asks.
+  // The rule itself is no boundary: the bash tool gates only its working dir
+  // and `cd` targets. Absolute paths in arguments are "advisory only" in
+  // 1.18.31's own tool description, and `ls /config` indeed ran without a
+  // prompt while `cd /config && ls` was rejected (2026-09-22). The
+  // container's mounts are the boundary.
+  // /tmp is allowed too (2026-11-08): the model stages scratch files there
+  // (`cat > /tmp/new_section`), and the auto-rejected ask ended the run —
+  // scratch files in a throwaway container, not a boundary worth a failed run.
+  // Last matching rule wins, hence the broad rule first.
+  "permission": {
+    "external_directory": { "*": "ask", "/workspace/**": "allow", "/tmp/**": "allow" }
+  },
+
+  // Replaces opencode's built-in base system prompt (the "You are opencode,
+  // an interactive CLI tool" one, ~9.8 KB) with the nine-line tool contract in
+  // the mounted opencode/agent-prompt.md. The env block, "instructions" above
+  // and any AGENTS.md are still appended after it (verified on the wire,
+  // 2026-09-22). Like instructions.md, every byte of that file is prompt text.
+  // Adopted 2026-10-19: with opencode's own prompt the model writes actions
+  // as text or reports work it never ran markedly more often, with and
+  // without the guard. Delete this line to measure opencode's own prompt.
+  "agent": { "build": { "prompt": "{file:/config/agent-prompt.md}" } },
+
+  // Local stack: never push sessions to opencode.ai's share service, and
+  // never self-update a pinned image's binary out from under the pin.
+  "share": "disabled",
+  "autoupdate": false,
+
+  // opencode ships a built-in "opencode" provider (its hosted Zen gateway,
+  // a handful of free models). Hiding it keeps the model picker to the one
+  // model this stack actually serves — drop this line to get them back.
+  "disabled_providers": ["opencode"],
+
+  "provider": {
+    "soofi": {
+      // The endpoint speaks /v1/chat/completions, so this is the
+      // openai-compatible adapter (@ai-sdk/openai for /v1/responses instead).
+      // The package is bundled in the binary — no npm fetch at runtime.
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Soofi-S via LiteLLM",
+      "options": {
+        // Internal container port, not the host-mapped 4000 — same as
+        // hermes/config.yaml. http://vllm:8000/v1 would skip the gateway.
+        "baseURL": "http://litellm:4000/v1",
+        // sk-local: the stack's local-only placeholder, same as everywhere
+        // else here. LiteLLM does not check it.
+        "apiKey": "sk-local"
+      },
+      "models": {
+        "Soofi-S (Agent Backend)": {
+          "name": "Soofi-S (Agent Backend)",
+          // context: must be kept in sync with .env's MAX_MODEL_LEN BY HAND —
+          // this file gets no Compose variable substitution, exactly like
+          // hermes/config.yaml. 131072 is what scripts/up_opencode.sh passes.
+          //
+          // output: goes out as max_tokens on every request. It has to fit
+          // inside the backend's real max_model_len together with the prompt,
+          // or vLLM answers 400 ("max_tokens=... cannot be greater than
+          // max_model_len=..."). Measured 2026-09-16: opencode's own per-turn
+          // overhead is ~7,700 tokens (system prompt ~9.8 KB + ten tool
+          // schemas ~21 KB) before any conversation or file content.
+          //
+          // It is a REASONING budget as well: measured 2026-09-22 against
+          // vLLM, a turn deep into a long agent run spent all 8192 on
+          // reasoning and emitted zero output tokens, ending the run with
+          // finish_reason "length" and no answer at all. Raising it does NOT
+          // fix that — at 16384 the same run simply spent 16,232 reasoning
+          // tokens and died the same way. The fix is the termination rule in
+          // instructions.md above, which is why this stays at 8192.
+          "limit": { "context": 131072, "output": 8192 }
+        }
+      }
+    }
+  }
+}

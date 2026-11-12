@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p01" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Wareneingang_Pruefung" name="Wareneingangsprüfung Zukaufteile" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Lieferung angekommen" />
+    <bpmn:serviceTask id="Task_Buchen" name="Wareneingang gegen Bestellung buchen" camunda:type="external" camunda:topic="erp.wareneingang_buchen">
+      <bpmn:documentation>Eingaben: bestellNr, lieferscheinNr. Setzt: menge, artikelNr.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Sichtpruefung" name="Verpackung und Ware auf Transportschäden prüfen">
+      <bpmn:documentation>Formular setzt: transportschaden (Boolean).</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Schaden" name="Transportschaden?" default="Flow_SchadenNein" />
+    <bpmn:serviceTask id="Task_Stichprobe" name="Stichprobe nach AQL messen" camunda:type="external" camunda:topic="qs.messen">
+      <bpmn:documentation>Eingaben: artikelNr, menge. Misst die Prüfmerkmale laut Prüfplan. Setzt: messungOk (Boolean).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Messung" name="Messung i.O.?" default="Flow_MessungNio" />
+    <bpmn:serviceTask id="Task_Einlagern" name="Ware einlagern" camunda:type="external" camunda:topic="lager.einlagern" />
+    <bpmn:endEvent id="EndEvent_Eingelagert" name="Ware eingelagert" />
+    <bpmn:exclusiveGateway id="Gateway_NioJoin" />
+    <bpmn:serviceTask id="Task_Reklamation" name="Reklamation an Lieferanten senden" camunda:type="external" camunda:topic="erp.reklamation" />
+    <bpmn:serviceTask id="Task_Sperrlager" name="Ware ins Sperrlager umbuchen" camunda:type="external" camunda:topic="lager.umbuchen" />
+    <bpmn:endEvent id="EndEvent_Gesperrt" name="Ware gesperrt" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Buchen" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Buchen" targetRef="Task_Sichtpruefung" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Sichtpruefung" targetRef="Gateway_Schaden" />
+    <bpmn:sequenceFlow id="Flow_SchadenJa" name="ja" sourceRef="Gateway_Schaden" targetRef="Gateway_NioJoin">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${transportschaden}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_SchadenNein" name="nein" sourceRef="Gateway_Schaden" targetRef="Task_Stichprobe" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Stichprobe" targetRef="Gateway_Messung" />
+    <bpmn:sequenceFlow id="Flow_MessungIo" name="i.O." sourceRef="Gateway_Messung" targetRef="Task_Einlagern">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${messungOk}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_MessungNio" name="n.i.O." sourceRef="Gateway_Messung" targetRef="Gateway_NioJoin" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Einlagern" targetRef="EndEvent_Eingelagert" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Gateway_NioJoin" targetRef="Task_Reklamation" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_Reklamation" targetRef="Task_Sperrlager" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_Sperrlager" targetRef="EndEvent_Gesperrt" />
+  </bpmn:process>
+</bpmn:definitions>

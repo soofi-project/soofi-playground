@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p06" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Linienversorgung_Montage" name="Linienversorgung und Montage Steuerventil" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Fertigungsauftrag freigegeben" />
+    <bpmn:serviceTask id="Task_Auftrag" name="Auftragsdaten an Montagestation 3 laden" camunda:type="external" camunda:topic="mes.auftrag_laden">
+      <bpmn:documentation>Eingaben: auftragsNr. Setzt: stueckliste, seriennummer.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:parallelGateway id="Gateway_Split" />
+    <bpmn:serviceTask id="Task_Transport" name="Material vom Lager an Montagestation 3 transportieren (FTS)" camunda:type="external" camunda:topic="intralogistik.transport">
+      <bpmn:documentation>Eingaben: stueckliste, ziel = "MS3". Das FTS bringt Gehäuse, Ventilkolben und Dichtungssatz an die Station. Setzt: materialAnStation (Boolean).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Montage" name="Steuerventil an Montagestation 3 montieren">
+      <bpmn:documentation>Werker montiert Gehäuse, Ventilkolben und Dichtungssatz laut stueckliste.</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_Pruefprogramm" name="Prüfprogramm an Prüfstand laden" camunda:type="external" camunda:topic="pruefstand.programm_laden">
+      <bpmn:documentation>Eingaben: seriennummer.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:parallelGateway id="Gateway_Join" />
+    <bpmn:serviceTask id="Task_Dichtheit" name="Dichtheitsprüfung" camunda:type="external" camunda:topic="pruefstand.dichtheit">
+      <bpmn:documentation>Eingaben: seriennummer. Setzt: dichtOk (Boolean).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Dicht" name="Dicht?" default="Flow_DichtNein" />
+    <bpmn:serviceTask id="Task_Einlagern" name="Ventil an Fertigwarenlager übergeben" camunda:type="external" camunda:topic="intralogistik.transport" />
+    <bpmn:endEvent id="EndEvent_Fertig" name="Ventil fertig" />
+    <bpmn:serviceTask id="Task_Sperren" name="Ventil sperren und Nacharbeit anfordern" camunda:type="external" camunda:topic="mes.sperren" />
+    <bpmn:endEvent id="EndEvent_Gesperrt" name="Ventil gesperrt" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Auftrag" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Auftrag" targetRef="Gateway_Split" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Gateway_Split" targetRef="Task_Transport" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Gateway_Split" targetRef="Task_Montage" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Gateway_Split" targetRef="Task_Pruefprogramm" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Transport" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_Montage" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_Pruefprogramm" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Gateway_Join" targetRef="Task_Dichtheit" />
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="Task_Dichtheit" targetRef="Gateway_Dicht" />
+    <bpmn:sequenceFlow id="Flow_DichtJa" name="ja" sourceRef="Gateway_Dicht" targetRef="Task_Einlagern">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${dichtOk}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_DichtNein" name="nein" sourceRef="Gateway_Dicht" targetRef="Task_Sperren" />
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_Einlagern" targetRef="EndEvent_Fertig" />
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="Task_Sperren" targetRef="EndEvent_Gesperrt" />
+  </bpmn:process>
+</bpmn:definitions>

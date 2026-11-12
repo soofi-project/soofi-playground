@@ -1,0 +1,13 @@
+{"id": "q01", "question": "Welches Hydrauliköl braucht die HP-250 und wie viel passt in den Tank?", "expect": [["HLP 46", "HLP46"], ["450"]], "sections": ["2"]}
+{"id": "q02", "question": "Wie oft muss der Rücklauffilter gewechselt werden?", "expect": [["2000", "2.000"]], "sections": ["5.1"]}
+{"id": "q03", "question": "An der HMI steht E115. Was heißt das und was muss ich tun?", "expect": [["Rücklauffilter"], ["3,5", "3.5"]], "sections": ["6.1"]}
+{"id": "q04", "question": "Der Stößel sinkt bei ausgeschalteter Pumpe langsam ab. Was ist zu tun und welches Ersatzteil sollte bereitliegen?", "expect": [["HP250-D-300"], ["Hydraulikfachkraft"]], "sections": ["6.2"]}
+{"id": "q05", "question": "Jemand hat den Not-Halt gedrückt. Wie bekomme ich die Presse wieder zum Laufen?", "expect": [["Quittieren"], ["Grundstellung"]], "sections": ["1.4"]}
+{"id": "q06", "question": "Was muss vor dem Ölwechsel mit dem Druckspeicher passieren?", "expect": [["V12"], ["0 bar"]], "sections": ["5.2"]}
+{"id": "q07", "question": "Beim Antippen dreht die Pumpe falsch herum. Wo tausche ich die Phasen?", "expect": [["Einspeisung"]], "sections": ["3.3"]}
+{"id": "q08", "question": "Welcher Grenzwert gilt für die Nachlaufzeit, und was passiert, wenn er überschritten wird?", "expect": [["180"], ["stilllegen", "stillgelegt", "Service", "E420"]], "sections": ["1.3", "6.1"]}
+{"id": "q09", "question": "Kann ich für ein schweres Werkzeug die Kraftbegrenzung auf 2700 kN hochsetzen?", "expect": [["nein", "nicht", "kein"], ["2500"]], "sections": ["4.3"]}
+{"id": "q10", "question": "Montagmorgen, Halle kalt: Die Kraftkurve schwankt um 8 %. Was soll ich zuerst tun?", "expect": [["30"], ["15 Minuten", "15 min"]], "sections": ["6.3"]}
+{"id": "q11", "question": "Mit welchem Anzugsmoment werden die Ankerbolzen M30 angezogen?", "not_in_manual": true}
+{"id": "q12", "question": "Wie lange dauert ein Werkzeugwechsel typischerweise?", "not_in_manual": true}
+{"id": "q13", "question": "Nach wie vielen Jahren müssen die Druckspeicher getauscht werden?", "not_in_manual": true}

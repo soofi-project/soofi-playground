@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p11" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Haerterei_Charge" name="Härten einer Charge Zahnräder" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Charge bereitgestellt" />
+    <bpmn:userTask id="Task_Beladen" name="Ofen beladen" />
+    <bpmn:serviceTask id="Task_Haerten" name="Einsatzhärten nach Programm" camunda:type="external" camunda:topic="ofen.haerten">
+      <bpmn:documentation>Eingaben: chargeNr, programmNr. Setzt: ofenTemperaturIst, haltezeitIst.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Abschrecken" name="Abschrecken im Ölbad" camunda:type="external" camunda:topic="ofen.abschrecken" />
+    <bpmn:exclusiveGateway id="Gateway_Haerte" name="Härte i.O.?" default="Flow_HaerteNio" />
+    <bpmn:serviceTask id="Task_Anlassen" name="Anlassen" camunda:type="external" camunda:topic="ofen.anlassen">
+      <bpmn:documentation>Eingaben: chargeNr, temperatur = 170.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Haertepruefung" name="Oberflächenhärte prüfen (HRC)" camunda:type="external" camunda:topic="qs.haertepruefung">
+      <bpmn:documentation>Eingaben: chargeNr. Misst an drei Zahnrädern der Charge. Setzt: haertewert (Zahl, HRC).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Freigeben" name="Charge freigeben" camunda:type="external" camunda:topic="mes.charge_freigeben" />
+    <bpmn:endEvent id="EndEvent_Frei" name="Charge freigegeben" />
+    <bpmn:serviceTask id="Task_Sperren" name="Charge sperren und QS informieren" camunda:type="external" camunda:topic="mes.sperren" />
+    <bpmn:endEvent id="EndEvent_Gesperrt" name="Charge gesperrt" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Beladen" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Beladen" targetRef="Task_Haerten" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Haerten" targetRef="Task_Abschrecken" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Abschrecken" targetRef="Gateway_Haerte" />
+    <bpmn:sequenceFlow id="Flow_HaerteIo" name="i.O." sourceRef="Gateway_Haerte" targetRef="Task_Anlassen">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${haertewert &gt;= 58}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_HaerteNio" name="n.i.O." sourceRef="Gateway_Haerte" targetRef="Task_Sperren" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Anlassen" targetRef="Task_Haertepruefung" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Haertepruefung" targetRef="Task_Freigeben" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_Freigeben" targetRef="EndEvent_Frei" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_Sperren" targetRef="EndEvent_Gesperrt" />
+  </bpmn:process>
+</bpmn:definitions>

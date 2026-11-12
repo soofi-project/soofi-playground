@@ -1,0 +1,32 @@
+{
+  "agents": {
+    "defaults": {
+      "workspace": "/home/openclaw/workspace",
+      "model": { "primary": "soofi/Soofi-S (Agent Backend)" }
+    }
+  },
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "soofi": {
+        "baseUrl": "http://litellm:4000/v1",
+        "apiKey": "sk-local",
+        "api": "openai-completions",
+        "timeoutSeconds": 600,
+        "models": [
+          {
+            "id": "Soofi-S (Agent Backend)",
+            "name": "Soofi-S",
+            "contextWindow": 131072,
+            "maxTokens": 16384
+          }
+        ]
+      }
+    }
+  },
+  "gateway": {
+    "mode": "local",
+    "bind": "lan",
+    "auth": { "mode": "token", "token": "${OPENCLAW_GATEWAY_TOKEN}" }
+  }
+}

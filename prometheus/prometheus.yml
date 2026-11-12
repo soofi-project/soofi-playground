@@ -1,0 +1,23 @@
+# Prometheus for soofi-playground: keeps the backends' and the GPUs' metrics
+# over time (docker/monitoring.yml, profile "monitoring"). The backend that is
+# not running shows up as a target that is down; that is expected.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: vllm
+    static_configs:
+      - targets: ["vllm:8000"]
+  # llama.cpp server (cpp profile; --metrics). Not on the dashboard yet.
+  - job_name: llama-cpp
+    static_configs:
+      - targets: ["llama-cpp:8080"]
+  # Per-GPU utilization, memory, power, temperature (NVIDIA DCGM).
+  - job_name: dcgm
+    static_configs:
+      - targets: ["dcgm-exporter:9400"]
+  # Processes on the GPUs with user, container and Compose project
+  # (prometheus/gpu_procs.py).
+  - job_name: gpu-procs
+    static_configs:
+      - targets: ["gpu-procs:9401"]

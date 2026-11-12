@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p07" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Versand_Ersatzteile" name="Versand Ersatzteilauftrag" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Kommissionierung abgeschlossen" />
+    <bpmn:userTask id="Task_Verpacken" name="Ware verpacken" />
+    <bpmn:parallelGateway id="Gateway_Split" />
+    <bpmn:serviceTask id="Task_Lieferschein" name="Lieferschein drucken" camunda:type="external" camunda:topic="versand.lieferschein_drucken">
+      <bpmn:documentation>Eingaben: auftragsNr. Setzt: lieferscheinNr.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Etikett" name="Versandetikett drucken" camunda:type="external" camunda:topic="versand.etikett_drucken">
+      <bpmn:documentation>Eingaben: auftragsNr, spediteur. Setzt: sendungsNr.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Join" />
+    <bpmn:userTask id="Task_Verladen" name="Packstück auf LKW verladen" />
+    <bpmn:serviceTask id="Task_Versandmeldung" name="Versandbestätigung an Kunden senden" camunda:type="external" camunda:topic="erp.versandbestaetigung">
+      <bpmn:documentation>Eingaben: auftragsNr, sendungsNr.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Endkontrolle" name="Endkontrolle: Inhalt gegen Lieferschein prüfen" />
+    <bpmn:endEvent id="EndEvent_1" name="Auftrag versendet" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Verpacken" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Verpacken" targetRef="Gateway_Split" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Gateway_Split" targetRef="Task_Lieferschein" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Gateway_Split" targetRef="Task_Etikett" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Lieferschein" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Etikett" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Gateway_Join" targetRef="Task_Verladen" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_Verladen" targetRef="Task_Versandmeldung" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_Versandmeldung" targetRef="Task_Endkontrolle" />
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="Task_Endkontrolle" targetRef="EndEvent_1" />
+  </bpmn:process>
+</bpmn:definitions>

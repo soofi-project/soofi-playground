@@ -1,0 +1,77 @@
+# --- Model weights: they live on the HF Hub (LFS/Xet), not in this repo ---
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.pth
+
+# Everything pulled from the Hub or built locally lands in files/ (tens of GB).
+# Only the Ollama modelfiles are versioned — the weights are reproduced with
+# `hf download` and the quantization paths, never committed.
+files/*
+!files/*.modelfile
+
+# This machine's settings, copied from .env.template (`cp .env.template .env`).
+.env
+
+# Host-local Compose overrides (e.g. pointing vllm at a checkpoint outside
+# files/, such as an existing model directory elsewhere on the machine).
+docker-compose.override.yml
+
+# Ollama's data directory: model blobs, manifests, SSH keys, chat history.
+ollama/
+
+# Hermes Agent's data directory: sessions, memories, skills, logs, its own
+# .env. Only the provider config is a versioned recipe.
+hermes/*
+!hermes/config.yaml
+
+# opencode's data directory: sessions, logs, downloaded helper binaries.
+# Only the recipe (its provider config and the image that adds bash/git) is
+# versioned — same split as hermes/ above.
+opencode/*
+!opencode/opencode.jsonc
+!opencode/instructions.md
+!opencode/agent-prompt.md
+!opencode/Dockerfile
+!opencode/plugins/
+
+# Pi's home in its container (sessions, settings, the linked config).
+pi/home/
+
+# OpenClaw's state next to its tracked config, same split as hermes/.
+openclaw/*
+!openclaw/openclaw.json
+!openclaw/start.sh
+
+# Each agent's default workspace lives under its own directory and is
+# covered by the rules above (opencode/*, hermes/*, openclaw/*) or here.
+pi/workspace/
+
+# Typical mount/work directories of the local quantization paths. NOT a bare
+# `gguf/` or `mlx/`: those are the *recipe* directories and are tracked.
+model/
+*-gguf/
+*-MLX-*/
+gguf-out*/
+work/
+
+# Service logs written to the host (vLLM: logs/vllm/vllm.log).
+logs/
+
+# HuggingFace caches
+.cache/
+*.lock
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editor / OS
+.DS_Store
+*.swp
+
+# Claude Code local settings (machine-specific)
+.claude/settings.local.json
+.vscode/settings.json

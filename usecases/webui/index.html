@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soofi-S Use Cases</title>
+<style>
+:root {
+  --bg: #f5f6f8; --panel: #ffffff; --panel-2: #f0f2f5; --line: #dfe3e8;
+  --text: #1b1f24; --muted: #5d6673; --faint: #8a93a0;
+  --accent: #1f6feb; --accent-soft: #e5efff; --accent-text: #ffffff;
+  --ok: #1a7f37; --ok-soft: #e3f5e8; --bad: #c62828; --bad-soft: #fdecec;
+  --warn: #9a6700; --warn-soft: #fff4d6; --tool: #7a3fd1; --tool-soft: #f1eafd;
+  --code-bg: #f6f8fa; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1116; --panel: #161b22; --panel-2: #1c222b; --line: #2b323c;
+    --text: #e6edf3; --muted: #9aa4b1; --faint: #6e7781;
+    --accent: #4c8dff; --accent-soft: #1a2a45; --accent-text: #ffffff;
+    --ok: #3fb950; --ok-soft: #16301f; --bad: #f85149; --bad-soft: #3a1717;
+    --warn: #d29922; --warn-soft: #33270d; --tool: #b083f0; --tool-soft: #2a1f3d;
+    --code-bg: #0d1117; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1116; --panel: #161b22; --panel-2: #1c222b; --line: #2b323c;
+  --text: #e6edf3; --muted: #9aa4b1; --faint: #6e7781;
+  --accent: #4c8dff; --accent-soft: #1a2a45; --accent-text: #ffffff;
+  --ok: #3fb950; --ok-soft: #16301f; --bad: #f85149; --bad-soft: #3a1717;
+  --warn: #d29922; --warn-soft: #33270d; --tool: #b083f0; --tool-soft: #2a1f3d;
+  --code-bg: #0d1117; --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button, select, textarea, input { font: inherit; color: inherit; }
+code, pre, .mono { font-family: var(--mono); font-size: 12.5px; }
+
+.top { position: sticky; top: 0; z-index: 20; }
+header { display: flex; align-items: center; gap: 16px; padding: 14px 24px;
+  background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.brand { font-weight: 650; font-size: 16px; letter-spacing: -.01em; }
+.brand span { color: var(--muted); font-weight: 450; }
+.brand { display: flex; align-items: center; gap: 8px; }
+/* 24px = the brand line's own height (16px x 1.5), so the header keeps its size. */
+.brand img { height: 24px; width: auto; display: block; }
+/* Dark navy lettering: invert for dark backgrounds; hue-rotate keeps the swoosh's colours. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand img { filter: invert(1) hue-rotate(180deg); } }
+:root[data-theme="dark"] .brand img { filter: invert(1) hue-rotate(180deg); }
+.endpoint { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted);
+  font-size: 12.5px; min-width: 0; }
+.endpoint .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); flex: none; }
+.dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+.gpubar { display: flex; gap: 8px 22px; flex-wrap: wrap; align-items: center; padding: 6px 24px;
+  background: var(--panel-2); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted);
+  font-variant-numeric: tabular-nums; }
+.gpubar[hidden] { display: none; }
+.gpubar b { color: var(--text); font-weight: 600; }
+.gpubar .live { color: var(--accent); } .gpubar .live b { color: var(--accent); }
+.gpubar .grp { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.gpubar .name { color: var(--text); white-space: nowrap; }
+.meter { display: inline-block; width: 54px; height: 6px; border-radius: 3px; background: var(--line);
+  vertical-align: middle; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); }
+@media (max-width: 980px) { .gpubar { padding-left: 16px; padding-right: 16px; } }
+.icon-btn { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px;
+  cursor: pointer; color: var(--muted); }
+
+nav { display: flex; gap: 4px; padding: 0 24px; background: var(--panel);
+  border-bottom: 1px solid var(--line); overflow-x: auto; }
+nav button { background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer;
+  padding: 12px 14px 10px; text-align: left; white-space: nowrap; }
+nav button b { display: block; font-weight: 600; }
+nav button small { color: var(--muted); }
+nav button[aria-selected="true"] { border-bottom-color: var(--accent); }
+nav button[aria-selected="true"] b { color: var(--accent); }
+
+main { padding: 20px 24px 40px; max-width: 1500px; margin: 0 auto; }
+.case { display: none; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; }
+.case.active { display: grid; }
+@media (max-width: 980px) { .case.active { grid-template-columns: 1fr; } main { padding: 16px; }
+  header, nav { padding-left: 16px; padding-right: 16px; } }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow); }
+.panel + .panel { margin-top: 16px; }
+.panel > h3 { margin: 0; padding: 12px 16px; font-size: 13px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: 8px; }
+.panel > h3 .right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 450; }
+.body { padding: 14px 16px; }
+.desc { color: var(--muted); margin: 0 0 12px; }
+
+label.field { display: block; font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+select, textarea { width: 100%; background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; }
+textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
+select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; user-select: none;
+  color: var(--muted); }
+.btn { background: var(--accent); color: var(--accent-text); border: none; border-radius: 8px;
+  padding: 8px 16px; font-weight: 600; cursor: pointer; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+.hint { color: var(--faint); font-size: 12px; margin-left: auto; }
+
+/* trace */
+.stats { display: flex; gap: 18px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line);
+  font-size: 12.5px; color: var(--muted); }
+.stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+.spinner { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent);
+  border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.trace { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-height: 160px; }
+/* The trace grows with its content and the page scrolls; the input column
+   stays in view instead (with its own scroll if it is taller than the window). */
+.input-col { position: sticky; top: calc(var(--top-h, 0px) + 16px); align-self: start;
+  max-height: calc(100vh - var(--top-h, 0px) - 32px);
+  overflow-y: auto; }
+@media (max-width: 980px) { .input-col { position: static; max-height: none; overflow: visible; } }
+.empty { color: var(--faint); text-align: center; padding: 40px 0; }
+.ev { border: 1px solid var(--line); border-left: 3px solid var(--faint); border-radius: 8px;
+  background: var(--panel); overflow: hidden; flex-shrink: 0; }
+.ev.llm { border-left-color: var(--accent); } .ev.tool { border-left-color: var(--tool); }
+.ev.ok { border-left-color: var(--ok); } .ev.bad { border-left-color: var(--bad); }
+.ev.result { border-left-color: var(--ok); }
+.ev-head { display: flex; gap: 8px; align-items: center; padding: 8px 12px; flex-wrap: wrap;
+  font-size: 13px; }
+.ev-head .title { font-weight: 600; }
+.ev-body { padding: 0 12px 10px; }
+.chip { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11.5px;
+  background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.chip.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.chip.bad { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.chip.tool { background: var(--tool-soft); color: var(--tool); border-color: transparent; }
+.ev-head .meta { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+details { margin-top: 6px; }
+details > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; list-style: none; }
+details > summary::before { content: "▸ "; } details[open] > summary::before { content: "▾ "; }
+pre { margin: 6px 0 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px;
+  padding: 8px 10px; white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto; }
+pre.reasoning { color: var(--muted); font-family: var(--sans); font-size: 13px; font-style: italic; }
+.content { white-space: pre-wrap; word-break: break-word; margin-top: 4px; }
+table.data { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-top: 6px; }
+.tablewrap { overflow-x: auto; max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; }
+.tablewrap table.data { margin: 0; }
+table.data th, table.data td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left;
+  font-variant-numeric: tabular-nums; }
+table.data th { background: var(--panel-2); position: sticky; top: 0; font-weight: 600; }
+.msg { border-top: 1px dashed var(--line); padding-top: 6px; margin-top: 6px; }
+.role { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+
+/* results */
+.answer { font-size: 15px; line-height: 1.6; padding: 4px 0; white-space: pre-wrap; }
+.cite { display: inline-block; border: none; background: var(--accent-soft); color: var(--accent);
+  border-radius: 5px; padding: 0 5px; font-size: 12px; cursor: pointer; font-weight: 600; }
+.notin { background: var(--warn-soft); color: var(--warn); border-radius: 5px; padding: 0 5px; font-weight: 600; font-size: 12.5px; }
+.record { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin-top: 6px; }
+.record dt { color: var(--muted); font-size: 12.5px; }
+.record dd { margin: 0; }
+.record ul { margin: 0; padding-left: 18px; }
+.sev-high { color: var(--bad); font-weight: 600; } .sev-medium { color: var(--warn); font-weight: 600; }
+.sev-low { color: var(--ok); font-weight: 600; }
+.checks { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+/* manual viewer */
+.manual { max-height: 520px; overflow: auto; padding: 4px 16px 16px; font-size: 13.5px; }
+.manual h1 { font-size: 18px; margin: 14px 0 6px; } .manual h2 { font-size: 15.5px; margin: 18px 0 6px; }
+.manual h3 { font-size: 14px; margin: 14px 0 4px; }
+.manual p, .manual ul, .manual ol { margin: 6px 0; }
+.manual table { border-collapse: collapse; margin: 8px 0; font-size: 12.5px; }
+.manual th, .manual td { border: 1px solid var(--line); padding: 3px 7px; text-align: left; vertical-align: top; }
+.manual th { background: var(--panel-2); }
+.flash { animation: flash 1.8s ease-out; border-radius: 4px; }
+@keyframes flash { 0%, 30% { background: var(--warn-soft); } 100% { background: transparent; } }
+.filebtn { position: relative; overflow: hidden; }
+/* process diagrams (drawn from process_ir.diagram()) */
+.diagram { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2);
+  margin-top: 8px; padding: 6px; }
+.diagram svg { display: block; font-family: var(--sans); }
+.dg-node { fill: var(--panel); stroke: var(--muted); stroke-width: 1.4; }
+.dg-node.flag { stroke: var(--bad); stroke-width: 2.6; fill: var(--bad-soft); }
+.dg-end { stroke-width: 3.2; }
+.dg-label { fill: var(--text); font-size: 11.5px; }
+.dg-cap { fill: var(--accent); font-size: 9.5px; font-family: var(--mono); }
+.dg-gw { fill: var(--panel); stroke: var(--warn); stroke-width: 1.6; }
+.dg-gw.flag { stroke: var(--bad); stroke-width: 2.6; fill: var(--bad-soft); }
+.dg-gw-mark { stroke: var(--warn); stroke-width: 2.4; }
+.dg-flow { fill: none; stroke: var(--muted); stroke-width: 1.3; }
+.dg-cond { fill: var(--tool); font-size: 10px; font-family: var(--mono); paint-order: stroke;
+  stroke: var(--panel-2); stroke-width: 4px; stroke-linejoin: round; }
+.dg-arrow { fill: var(--muted); }
+.dg-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="top">
+<header>
+  <div class="brand"><img src="soofi.png" alt="Soofi"><span>· industrial use cases</span></div>
+  <div class="endpoint" title="Model endpoint">
+    <span class="dot" id="dot"></span>
+    <span class="mono" id="endpoint">connecting…</span>
+    <button class="icon-btn" id="theme" title="Toggle light/dark">◐</button>
+  </div>
+</header>
+<div class="gpubar" id="gpubar" hidden></div>
+<nav role="tablist" id="tabs"></nav>
+</div>
+<main id="main"></main>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const h = (tag, attrs = {}, html = "") => { const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.innerHTML = html; return e; };
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+const CASES = {
+  maintenance: {
+    title: "Maintenance reports", sub: "free text → validated JSON",
+    desc: "A shift-log or maintenance entry becomes a structured record: asset, symptom, cause, actions, downtime, category and open follow-up work. Validated against the schema, with one retry on invalid output.",
+    placeholder: "e.g. Spritzguss SG-08: Werkzeug klemmt beim Auswerfen, Auswerferstift 3 gebrochen …",
+    options: [["thinking", "Reasoning"], ["strict", "Strict schema (vLLM)"]],
+  },
+  manual: {
+    title: "Manual Q&A", sub: "whole manual in context, cited",
+    desc: "The whole operating manual goes into the system prompt, without retrieval. Answers cite their section; anything the manual does not say is marked [not in manual] instead of being guessed.",
+    placeholder: "e.g. An der HMI steht E115. Was heißt das und was muss ich tun?",
+    options: [["thinking", "Reasoning"]],
+  },
+  planning: {
+    title: "Process planning", sub: "order → plan → BPMN",
+    desc: "A production order becomes a process plan built only from the plant's capability catalog (stock check, mobile-robot transport, robot assembly, test bench, laser, packing, shipping). A checker validates structure, variable flow and the assembly logic (every part transported before it is mounted, precedence respected); findings go back to the model for another attempt. The plan compiles to BPMN.",
+    placeholder: "e.g. Zwei Steuerboxen SB-7 parallel in M1 und M2 montieren, prüfen, verpacken und versenden.",
+    options: [["thinking", "Reasoning"]],
+  },
+  text: {
+    title: "Text → process", sub: "procedure → process model",
+    desc: "A written shop-floor procedure becomes a process model: one task per action, decisions as choices, concurrency only where the text says so. Picked from the data set, the result is compared with a hand-made reference model: matched tasks, and for every task pair whether the model agrees on order, concurrency and exclusivity.",
+    placeholder: "Verfahrensanweisung als Text einfügen …",
+    options: [["thinking", "Reasoning"]],
+  },
+  review: {
+    title: "Process review", sub: "BPMN → defects + explanation",
+    desc: "A hand-modelled BPMN process is explained for a shift lead and checked for defects. A deterministic validator finds structural defects (deadlock, missing default, unreachable); the model is asked for those and for domain defects no validator sees (wrong order, missing safety step, inverted condition).",
+    placeholder: "<bpmn:definitions …> — pick an example or load a .bpmn file",
+    options: [["thinking", "Reasoning"], ["hints", "Give the model the validator's findings"]],
+    mono: true,
+  },
+  agent: {
+    title: "Machine-data agent", sub: "tool calls → SQL → answer",
+    desc: "The model reads the schema, writes read-only SQL against one production week (3 lines, 11 machines), looks at the results and answers. Every call is shown as it happens.",
+    placeholder: "e.g. Welche Linie hatte in KW 43 die meisten Stillstandsminuten, und warum?",
+    options: [["thinking", "Reasoning"]],
+  },
+  triage: {
+    title: "Fault triage", sub: "alarm → seven tools → work order or none",
+    desc: "A technician reports an alarm. The model looks up the error code, fetches the evidence the manual asks for (alarm history, sensor trends, maintenance log), checks the spare part and creates a work order, or explains why not: unknown code, part out of stock, a one-off alarm. The work order is only recorded, nothing is executed.",
+    placeholder: "e.g. M-203 steht schon wieder, Alarm E-417. Kannst du dir das anschauen?",
+    options: [["thinking", "Reasoning"]],
+  },
+  parts: {
+    title: "Parts procurement", sub: "deadline + budget → purchase proposal",
+    desc: "A maintenance planner asks for spare parts by a deadline, often with a budget. The model checks stock (reserved stock is not available), supplier offers (price, MOQ, shipping, lead time) and substitutes, then proposes a purchase, points to the stock, or explains why nothing fits. The proposal is validated and priced, nothing is ordered.",
+    placeholder: "e.g. 2 Dichtungssätze DS-250 bis Donnerstag, Budget 1.500 €.",
+    options: [["thinking", "Reasoning"]],
+  },
+};
+let INFO = null;
+const state = {};   // per case: {controller, exampleId, stats, timer, manual}
+
+/* ---------- markdown (just enough for the manual) ---------- */
+function inline(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+}
+function renderMarkdown(md) {
+  const lines = md.split("\n"); let out = ""; let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    const hm = l.match(/^(#{1,3})\s+(.*)$/);
+    if (hm) { const num = hm[2].match(/^(\d+(?:\.\d+)?)\s/);
+      out += `<h${hm[1].length}${num ? ` id="sec-${num[1]}"` : ""}>${inline(hm[2])}</h${hm[1].length}>`; i++; continue; }
+    if (l.trim().startsWith("|")) { const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) rows.push(lines[i++]);
+      const cells = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+      out += "<table><thead><tr>" + cells(rows[0]).map(c => `<th>${inline(c)}</th>`).join("") + "</tr></thead><tbody>";
+      for (const r of rows.slice(1)) { if (/^\s*\|[\s:|-]+\|\s*$/.test(r)) continue;
+        out += "<tr>" + cells(r).map(c => `<td>${inline(c)}</td>`).join("") + "</tr>"; }
+      out += "</tbody></table>"; continue; }
+    const lm = l.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+    if (lm) { const ordered = /\d/.test(lm[2]); let items = "";
+      while (i < lines.length) { const m = lines[i].match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+        if (m) { items += `<li>${inline(m[3])}`; i++; }
+        else if (/^\s{2,}\S/.test(lines[i])) { items += " " + inline(lines[i].trim()); i++; }
+        else break; }
+      out += ordered ? `<ol>${items}</ol>` : `<ul>${items}</ul>`; continue; }
+    if (!l.trim()) { i++; continue; }
+    let para = [];
+    while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|\s*\||\s*([-*]|\d+\.)\s)/.test(lines[i])) para.push(lines[i++]);
+    out += `<p>${inline(para.join(" "))}</p>`;
+  }
+  return out;
+}
+
+/* ---------- answer text: citations and the refusal marker ---------- */
+function renderAnswer(text, caseName) {
+  let s = esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  s = s.replace(/\[not in manual\]/gi, '<span class="notin">not in manual</span>');
+  if (caseName === "manual")
+    s = s.replace(/\[§\s*(\d+(?:\.\d+)?)\]/g, (_, n) => `<button class="cite" data-sec="${n}">§${n}</button>`);
+  return s;
+}
+function jumpTo(sec) {
+  const box = $("#manual-view"); if (!box) return;
+  let el = box.querySelector(`[id="sec-${sec}"]`) || box.querySelector(`[id="sec-${sec.split(".")[0]}"]`);
+  if (!el) return;
+  box.scrollTo({ top: box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - 8,
+                 behavior: "smooth" });
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+document.addEventListener("click", e => { const b = e.target.closest(".cite"); if (b) jumpTo(b.dataset.sec); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-bpmn]"); if (!b) return;
+  const url = URL.createObjectURL(new Blob([decodeURIComponent(b.dataset.bpmn)], { type: "application/xml" }));
+  const a = document.createElement("a"); a.href = url; a.download = b.dataset.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); });
+
+/* ---------- process diagrams ---------- */
+function wrapText(text, maxChars) {
+  // Break words longer than a line (German compounds) into hyphenated chunks.
+  const words = String(text || "").split(/\s+/).flatMap(w => w.length <= maxChars ? [w]
+    : w.match(new RegExp(`.{1,${maxChars - 1}}`, "g")).map((c, i, all) => i < all.length - 1 ? c + "-" : c));
+  const lines = []; let cur = "";
+  for (const w of words) { if ((cur + " " + w).trim().length > maxChars && cur) { lines.push(cur); cur = w; } else cur = (cur + " " + w).trim(); }
+  if (cur) lines.push(cur); return lines.slice(0, 4);
+}
+let dgCounter = 0;
+function renderDiagram(d) {
+  if (!d || !d.nodes || !d.nodes.length) return '<div class="chip warn">no diagram</div>';
+  const flagged = new Set(d.flagged || []); const mid = "dgarrow" + (++dgCounter); let labels = "";
+  let svg = `<svg width="${d.width}" height="${d.height + 10}" viewBox="0 -10 ${d.width} ${d.height + 10}" role="img" aria-label="process diagram">
+    <defs><marker id="${mid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" class="dg-arrow"/></marker></defs>`;
+  for (const f of d.flows) {
+    const pts = f.points.map(p => p.join(",")).join(" ");
+    svg += `<polyline class="dg-flow" points="${pts}" marker-end="url(#${mid})"/>`;
+    if (f.is_default) { const [a, b] = f.points; const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      const mx = a[0] + dx / l * 10, my = a[1] + dy / l * 10;
+      svg += `<line class="dg-flow" x1="${mx - 4}" y1="${my + 5}" x2="${mx + 4}" y2="${my - 5}"/>`; }
+    if (f.condition || f.name) { const p = f.points[f.points.length - 1];  // drawn after the nodes, see below
+      const text = f.name || f.condition, tip = [f.name, f.condition].filter(Boolean).join("  ·  ");
+      labels += `<text class="dg-cond" x="${p[0] - 4}" y="${p[1] - 5}" text-anchor="end"><title>${esc(tip)}</title>${esc(text.length > 26 ? text.slice(0, 25) + "…" : text)}</text>`; }
+  }
+  for (const n of d.nodes) {
+    const fl = flagged.has(n.id) ? " flag" : ""; const cx = n.x + n.w / 2, cy = n.y + n.h / 2;
+    const tip = `<title>${esc(n.type)}${n.name ? ": " + esc(n.name) : ""}${n.capability ? " (" + esc(n.capability) + ")" : ""} [${esc(n.id)}]</title>`;
+    if (n.type === "startEvent" || n.type === "endEvent") {
+      svg += `<g>${tip}<circle class="dg-node${n.type === "endEvent" ? " dg-end" : ""}${fl}" cx="${cx}" cy="${cy}" r="${n.w / 2}"/></g>`;
+    } else if (n.type === "exclusiveGateway" || n.type === "parallelGateway") {
+      const r = n.w / 2;
+      svg += `<g>${tip}<polygon class="dg-gw${fl}" points="${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}"/>`;
+      svg += n.type === "parallelGateway"
+        ? `<line class="dg-gw-mark" x1="${cx - 9}" y1="${cy}" x2="${cx + 9}" y2="${cy}"/><line class="dg-gw-mark" x1="${cx}" y1="${cy - 9}" x2="${cx}" y2="${cy + 9}"/>`
+        : `<line class="dg-gw-mark" x1="${cx - 7}" y1="${cy - 7}" x2="${cx + 7}" y2="${cy + 7}"/><line class="dg-gw-mark" x1="${cx + 7}" y1="${cy - 7}" x2="${cx - 7}" y2="${cy + 7}"/>`;
+      if (n.name) svg += `<text class="dg-label" x="${cx}" y="${n.y - 5}" text-anchor="middle">${esc(n.name)}</text>`;
+      svg += `</g>`;
+    } else {
+      const known = n.type === "serviceTask" || n.type === "userTask";
+      svg += `<g>${tip}<rect class="dg-node${fl}" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="9" ${known ? "" : 'stroke-dasharray="4 3"'}/>`;
+      if (n.type === "userTask") svg += `<circle cx="${n.x + 11}" cy="${n.y + 10}" r="3.2" class="dg-arrow"/><path d="M${n.x + 5},${n.y + 21} q6,-9 12,0" class="dg-flow"/>`;
+      const lines = wrapText(n.name || n.type, 16); const top = cy - (lines.length - 1) * 7 - (n.capability ? 5 : 0);
+      lines.forEach((l, i) => { svg += `<text class="dg-label" x="${cx}" y="${top + i * 14 + 4}" text-anchor="middle">${esc(l)}</text>`; });
+      if (n.capability) svg += `<text class="dg-cap" x="${cx}" y="${n.y + n.h - 6}" text-anchor="middle">${esc(n.capability.length > 18 ? n.capability.slice(0, 17) + "…" : n.capability)}</text>`;
+      svg += `</g>`;
+    }
+  }
+  return `<div class="diagram">${svg}${labels}</svg></div>`;
+}
+
+/* ---------- layout ---------- */
+function buildCase(name) {
+  const c = CASES[name], data = INFO[name];
+  const sec = h("section", { class: "case", id: `case-${name}`, role: "tabpanel" });
+  const opts = c.options.map(([k, label]) =>
+    `<label class="toggle"><input type="checkbox" data-opt="${k}" ${k === "thinking" && INFO.thinking ? "checked" : ""}> ${label}</label>`).join("");
+  const examples = data.examples.map(e =>
+    `<option value="${esc(e.id)}">${esc(e.id)} · ${esc(e.label)}${e.trap ? "  (trap: not in manual)" : ""}</option>`).join("");
+  let extra = "";
+  if (name === "manual") extra = `
+    <div class="panel"><h3>Manual <span class="right mono" id="manual-meta"></span></h3>
+      <div class="body" style="padding-bottom:0"><div class="row" style="margin-top:0">
+        <span class="btn secondary filebtn">Load own manual (.md / .txt)<input type="file" accept=".md,.txt,.markdown,text/*" id="manual-file"></span>
+        <button class="btn secondary" id="manual-reset">Sample manual</button></div></div>
+      <div class="manual" id="manual-view"></div></div>`;
+  if (name === "agent") extra = `
+    <div class="panel"><h3>Database <span class="right">tools: ${data.tools.map(t => `<code>${esc(t)}</code>`).join(" ")}</span></h3>
+      <div class="body"><div class="mono" style="color:var(--muted);word-break:break-all">${esc(data.db)}</div>
+      <details><summary>Schema (what get_schema returns)</summary><pre>${esc(data.schema)}</pre></details>
+      <details><summary>System prompt</summary><pre>${esc(data.system)}</pre></details></div></div>`;
+  if (name === "triage") extra = `
+    <div class="panel"><h3>Maintenance data <span class="right">tools: ${data.tools.map(t => `<code>${esc(t)}</code>`).join(" ")}</span></h3>
+      <div class="body"><div class="mono" style="color:var(--muted);word-break:break-all">${esc(data.db)}</div>
+      <details><summary>System prompt</summary><pre>${esc(data.system)}</pre></details></div></div>`;
+  if (name === "parts") extra = `
+    <div class="panel"><h3>Catalog <span class="right">tools: ${data.tools.map(t => `<code>${esc(t)}</code>`).join(" ")}</span></h3>
+      <div class="body"><div>${chip("today " + esc(data.today), "accent")} ${Object.entries(data.counts).map(([k, n]) => chip(`${n} ${esc(k)}`)).join(" ")}</div>
+      <div class="mono" style="color:var(--muted);word-break:break-all;margin-top:6px">${esc(data.catalog)}</div>
+      <details><summary>System prompt</summary><pre>${esc(data.system)}</pre></details></div></div>`;
+  if (name === "planning") extra = `
+    <div class="panel"><h3>Plant &amp; catalog <span class="right">${esc(data.plant.name)}</span></h3><div class="body">
+      <p class="desc">${esc(data.plant.description)}</p>
+      <div class="tablewrap" style="max-height:340px"><table class="data"><thead><tr><th>capability</th><th>inputs</th><th>outputs</th></tr></thead><tbody>${Object.entries(data.catalog).map(([k, c]) =>
+        `<tr><td><code>${esc(k)}</code><div style="color:var(--muted);font-size:11.5px">${esc(c.description)}</div></td><td>${Object.entries(c.inputs || {}).map(([p, d]) => `<code>${esc(p)}</code>${d.required === false ? "?" : ""}${d.values ? " ∈ " + esc(d.values.join("/")) : ""}`).join("<br>")}</td><td>${(c.outputs || []).map(o => `<code>${esc(o)}</code>`).join("<br>")}</td></tr>`).join("")}</tbody></table></div>
+      <details><summary>Products: parts and assembly order</summary>${Object.entries(data.products).map(([k, p]) =>
+        `<div class="msg"><b>${esc(k)}</b> · ${esc(p.name)}<div>${Object.entries(p.parts).map(([n, q]) => chip(`${q} × ${esc(n)}`)).join(" ")}</div><div style="color:var(--muted);font-size:12px">before: ${p.precedence.map(([a, b]) => esc(a) + " → " + esc(b)).join(", ")}</div></div>`).join("")}</details>
+      <details><summary>System prompt</summary><pre>${esc(data.system)}</pre></details></div></div>`;
+  if (name === "text") extra = `
+    <div class="panel"><h3>Setup</h3><div class="body"><details><summary>System prompt</summary><pre>${esc(data.system)}</pre></details></div></div>`;
+  if (name === "review") extra = `
+    <div class="panel"><h3>Defect types</h3><div class="body">
+      <div>structural: ${data.types.structural.map(x => chip(esc(x))).join(" ")}</div>
+      <div style="margin-top:6px">domain: ${data.types.domain.map(x => chip(esc(x), "tool")).join(" ")}</div>
+      <details><summary>System prompt</summary><pre>${esc(data.system)}</pre></details></div></div>`;
+  if (name === "maintenance") extra = `
+    <div class="panel"><h3>Setup</h3><div class="body">
+      <div>Categories: ${data.categories.map(x => `<span class="chip">${esc(x)}</span>`).join(" ")}</div>
+      <details><summary>System prompt</summary><pre>${esc(data.system)}</pre></details></div></div>`;
+  sec.innerHTML = `
+    <div class="input-col">
+      <div class="panel"><h3>Input</h3><div class="body">
+        <p class="desc">${esc(c.desc)}</p>
+        <label class="field">Example from the data set</label>
+        <select data-role="example"><option value="">— write your own —</option>${examples}</select>
+        <label class="field" style="margin-top:10px">${({maintenance: "Entry", review: "BPMN XML", planning: "Order / goal", text: "Procedure", triage: "Report", parts: "Request"})[name] || "Question"}</label>
+        <textarea data-role="input" placeholder="${esc(c.placeholder)}"${c.mono ? ' class="mono" style="min-height:260px;font-size:12px"' : ""}></textarea>
+        ${name === "review" ? `<div class="row"><span class="btn secondary filebtn">Load .bpmn file<input type="file" accept=".bpmn,.xml" data-role="bpmnfile"></span></div>` : ""}
+        ${name === "planning" ? `<div class="row"><label class="toggle">Product <select data-role="product" style="width:auto">${Object.entries(data.products).map(([k, v]) => `<option value="${esc(k)}">${esc(k)} · ${esc(v.name)}</option>`).join("")}</select></label>
+          <label class="toggle">Units <input data-role="units" type="number" min="1" max="9" value="1" style="width:56px;background:var(--panel-2);border:1px solid var(--line);border-radius:6px;padding:4px 6px"></label></div>` : ""}
+        <div class="row">${opts}</div>
+        <div class="row"><button class="btn" data-role="run">Run</button>
+          <button class="btn secondary" data-role="stop" disabled>Stop</button>
+          <span class="hint">⌘/Ctrl + Enter</span></div>
+      </div></div>
+      ${extra}
+    </div>
+    <div>
+      <div class="panel"><h3>What happens <span class="right" data-role="status"></span></h3>
+        <div class="stats" data-role="stats">
+          <span>time <b data-s="time">–</b></span><span>model turns <b data-s="turns">–</b></span>
+          <span>tool calls <b data-s="tools">–</b></span><span>prompt tok <b data-s="ptok">–</b></span>
+          <span>completion tok <b data-s="ctok">–</b></span>
+          <span title="completion tokens / model time, per request end to end (includes prefill and queueing)">tok/s <b data-s="tps">–</b></span></div>
+        <div class="trace" data-role="trace"><div class="empty">Pick an example or type something, then run.</div></div>
+      </div>
+    </div>`;
+  $("#main").appendChild(sec);
+  state[name] = { exampleId: "" };
+  const sel = $('[data-role="example"]', sec), ta = $('[data-role="input"]', sec);
+  sel.addEventListener("change", () => { const ex = data.examples.find(e => e.id === sel.value);
+    state[name].exampleId = sel.value; ta.value = ex ? ex.text : "";
+    if (ex && ex.product) { $('[data-role="product"]', sec).value = ex.product; $('[data-role="units"]', sec).value = ex.units || 1; }
+    ta.focus(); });
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) run(name); });
+  $('[data-role="run"]', sec).addEventListener("click", () => run(name));
+  $('[data-role="stop"]', sec).addEventListener("click", () => state[name].controller?.abort());
+  if (name === "review") $('[data-role="bpmnfile"]', sec).addEventListener("change", async e => {
+    const f = e.target.files[0]; if (!f) return; ta.value = await f.text(); sel.value = ""; state[name].exampleId = ""; });
+  if (name === "manual") {
+    const show = (text, meta) => { $("#manual-view").innerHTML = renderMarkdown(text); $("#manual-meta").textContent = meta; };
+    show(data.manual, `${data.name} · ~${data.tokens.toLocaleString()} tokens`);
+    $("#manual-file").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return;
+      const text = await f.text(); state.manual.manual = text;
+      show(text, `${f.name} · ~${Math.round(text.length / 3).toLocaleString()} tokens`); });
+    $("#manual-reset").addEventListener("click", () => { state.manual.manual = null; $("#manual-file").value = "";
+      show(data.manual, `${data.name} · ~${data.tokens.toLocaleString()} tokens`); });
+  }
+}
+
+function selectTab(name) {
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-selected", b.dataset.case === name);
+  for (const s of document.querySelectorAll(".case")) s.classList.toggle("active", s.id === `case-${name}`);
+  store.set("uc-tab", name); history.replaceState(null, "", `#${name}`);
+}
+
+/* ---------- running ---------- */
+async function run(name) {
+  const sec = $(`#case-${name}`), st = state[name];
+  const input = $('[data-role="input"]', sec).value.trim();
+  if (!input || st.controller) return;
+  const body = { input, example_id: st.exampleId };
+  for (const cb of sec.querySelectorAll("[data-opt]")) body[cb.dataset.opt] = cb.checked;
+  if (name === "manual" && st.manual) body.manual = st.manual;
+  if (name === "planning") { body.product = $('[data-role="product"]', sec).value; body.units = +$('[data-role="units"]', sec).value || 1; }
+
+  const trace = $('[data-role="trace"]', sec); trace.innerHTML = "";
+  st.stats = { turns: 0, tools: 0, ptok: 0, ctok: 0, msec: 0, t0: performance.now() };
+  setStats(name); setRunning(name, true);
+  st.timer = setInterval(() => setStats(name), 200);
+  st.controller = new AbortController();
+  try {
+    const resp = await fetch(`/api/run/${name}`, { method: "POST", body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json" }, signal: st.controller.signal });
+    if (!resp.ok) throw new Error((await resp.json()).error || resp.statusText);
+    const reader = resp.body.getReader(), dec = new TextDecoder(); let buf = "";
+    for (;;) { const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) { const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        for (const line of chunk.split("\n")) if (line.startsWith("data: ")) onEvent(name, JSON.parse(line.slice(6))); } }
+  } catch (e) {
+    if (e.name === "AbortError") addEv(trace, "bad", "Stopped", "", "The request was cancelled; a model call already in flight finishes on the server.");
+    else addEv(trace, "bad", "Error", "", esc(e.message));
+  } finally { clearInterval(st.timer); setStats(name); setRunning(name, false); st.controller = null; }
+}
+function setRunning(name, on) {
+  const sec = $(`#case-${name}`);
+  $('[data-role="run"]', sec).disabled = on; $('[data-role="stop"]', sec).disabled = !on;
+  $('[data-role="status"]', sec).innerHTML = on ? '<span class="spinner"></span> running' : "";
+}
+function setStats(name) {
+  const s = state[name].stats, sec = $(`#case-${name}`); if (!s) return;
+  const set = (k, v) => { $(`[data-s="${k}"]`, sec).textContent = v; };
+  if (!s.end) set("time", ((performance.now() - s.t0) / 1000).toFixed(1) + " s");
+  set("turns", s.turns); set("tools", s.tools);
+  set("ptok", s.ptok.toLocaleString()); set("ctok", s.ctok.toLocaleString());
+  set("tps", s.msec > 0 ? (s.ctok / s.msec).toFixed(1) : "–");
+}
+function addEv(trace, cls, title, meta, body, chips = "") {
+  const e = h("div", { class: `ev ${cls}` },
+    `<div class="ev-head"><span class="title">${title}</span>${chips}<span class="meta">${meta}</span></div>` +
+    (body ? `<div class="ev-body">${body}</div>` : ""));
+  // Follow new events at the bottom of the page, unless the user scrolled up to read.
+  const root = document.scrollingElement;
+  const follow = root.scrollHeight - root.scrollTop - window.innerHeight < 120;
+  trace.appendChild(e); if (follow) window.scrollTo({ top: root.scrollHeight, behavior: "smooth" }); return e;
+}
+const chip = (t, cls = "") => `<span class="chip ${cls}">${t}</span>`;
+function clip(s, n = 6000) { s = String(s ?? ""); return s.length > n ? s.slice(0, n) + `\n… (${(s.length - n).toLocaleString()} more characters)` : s; }
+
+function tsvTable(text) {
+  const rows = text.split("\n"); let note = "";
+  if (rows.length && rows[rows.length - 1].startsWith("...")) note = rows.pop();
+  const head = rows.shift().split("\t");
+  return `<div class="tablewrap"><table class="data"><thead><tr>${head.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map(r => `<tr>${r.split("\t").map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("") +
+    `</tbody></table></div>` + (note ? `<div class="chip warn" style="margin-top:6px">${esc(note)}</div>` : "");
+}
+
+function onEvent(name, ev) {
+  const sec = $(`#case-${name}`), trace = $('[data-role="trace"]', sec), st = state[name].stats;
+  switch (ev.type) {
+    case "start":
+      addEv(trace, "", "Started", chip(ev.thinking ? "reasoning on" : "reasoning off", ev.thinking ? "accent" : "")
+        + chip(esc(ev.model)), ""); break;
+    case "request": {
+      const msgs = ev.messages.map(m => `<div class="msg"><span class="role">${esc(m.role)}</span>` +
+        (m.content ? `<pre>${esc(clip(m.content))}</pre>` : "") +
+        (m.tool_calls ? `<pre>${esc(JSON.stringify(m.tool_calls.map(c => c.function), null, 1))}</pre>` : "") + `</div>`).join("");
+      const label = ev.turn ? `turn ${ev.turn}` : ev.attempt ? `attempt ${ev.attempt}` : "";
+      addEv(trace, "", `→ Request ${label}`, chip(`${ev.messages.length} messages`),
+        `<details><summary>what goes to the model</summary>${msgs}</details>`); break; }
+    case "llm": {
+      st.turns++; st.ptok += ev.usage?.prompt_tokens || 0; st.ctok += ev.usage?.completion_tokens || 0;
+      st.msec += ev.seconds || 0;
+      const fin = ev.finish_reason, ct = ev.usage?.completion_tokens;
+      const tps = ct && ev.seconds ? chip(`${(ct / ev.seconds).toFixed(1)} tok/s`) : "";
+      const meta = chip(`${ev.seconds} s`) + tps + chip(`${(ev.usage?.prompt_tokens ?? "?").toLocaleString()} in`) +
+        chip(`${(ev.usage?.completion_tokens ?? "?").toLocaleString()} out`) +
+        chip(esc(fin || "?"), fin === "length" ? "bad" : fin === "tool_calls" ? "tool" : "");
+      let body = "";
+      if (ev.reasoning) body += `<details><summary>reasoning · ${ev.reasoning.length.toLocaleString()} chars</summary><pre class="reasoning">${esc(clip(ev.reasoning, 20000))}</pre></details>`;
+      if (ev.content) body += `<div class="content">${esc(clip(ev.content))}</div>`;
+      if (ev.tool_calls?.length) body += `<div class="checks">${ev.tool_calls.map(c => chip("calls " + esc(c.name), "tool")).join("")}</div>`;
+      if (!ev.content && !ev.tool_calls?.length) body += `<div class="chip warn">empty reply</div>`;
+      const label = ev.turn ? `Model · turn ${ev.turn}` : ev.attempt ? `Model · attempt ${ev.attempt}` : "Model";
+      addEv(trace, "llm", label, meta, body); break; }
+    case "tool": {
+      st.tools++;
+      let body = "";
+      if (ev.name === "run_sql" && ev.args?.query) body += `<pre>${esc(ev.args.query)}</pre>`;
+      else if (ev.args && Object.keys(ev.args).length) body += `<pre>${esc(JSON.stringify(ev.args, null, 1))}</pre>`;
+      body += ev.error ? `<div class="chip bad" style="margin-top:6px">${esc(ev.result)}</div>`
+        : ev.name === "run_sql" ? tsvTable(ev.result)
+        : `<details><summary>result · ${ev.result.length.toLocaleString()} chars</summary><pre>${esc(ev.result)}</pre></details>`;
+      addEv(trace, ev.error ? "bad" : "tool", `⚙ Tool · ${esc(ev.name)}`, ev.error ? chip("error", "bad") : chip("ok", "ok"), body); break; }
+    case "validation": {
+      const probs = ev.problems || (ev.findings || []).map(f => `<span class="chip">${esc(f.code)}</span> ${esc(f.message)}${f.where ? ` <span style="color:var(--faint)">(${esc(f.where)})</span>` : ""}`);
+      const raw = !!ev.problems; const title = `Check · attempt ${ev.attempt ?? 1}`;
+      const extraChips = ev.repaired ? chip("JSON repaired", "warn") : "";
+      if (probs.length) addEv(trace, "bad", title, chip(`${probs.length} finding${probs.length > 1 ? "s" : ""}`, "bad") + extraChips,
+        `<ul>${probs.map(p => `<li>${raw ? esc(p) : p}</li>`).join("")}</ul>` + `<div class="chip warn">findings go back to the model for another attempt, if attempts are left</div>`);
+      else addEv(trace, "ok", title, chip("valid", "ok") + extraChips, ""); break; }
+    case "baseline":
+      addEv(trace, ev.findings.length ? "tool" : "ok", "Deterministic validator · check_graph",
+        chip(ev.findings.length ? `${ev.findings.length} finding${ev.findings.length > 1 ? "s" : ""}` : "no structural findings", ev.findings.length ? "warn" : "ok"),
+        (ev.findings.length ? `<ul>${ev.findings.map(f => `<li><span class="chip">${esc(f.code)}</span> ${esc(f.message)}</li>`).join("")}</ul>` : "") +
+        renderDiagram(ev.diagram) + `<div class="dg-legend"><span>red = flagged by the validator</span></div>`); break;
+    case "parse_error": addEv(trace, "bad", "BPMN could not be read", "", `<pre>${esc(ev.message)}</pre>`); break;
+    case "result": renderResult(name, trace, ev); break;
+    case "error": addEv(trace, "bad", "Error", "", `<pre>${esc(ev.message)}</pre>`); break;
+    case "done": st.end = true; break;
+  }
+  setStats(name);
+}
+
+function goldChecks(hits, labels) {
+  if (!hits) return "";
+  const entries = Array.isArray(hits) ? hits.map((v, i) => [labels?.[i] ?? `gold ${i + 1}`, v]) : Object.entries(hits);
+  return `<div class="checks">${chip("data-set item", "accent")}${entries.map(([k, v]) => chip(`${v ? "✓" : "✗"} ${esc(k)}`, v ? "ok" : "bad")).join("")}</div>`;
+}
+
+function renderResult(name, trace, ev) {
+  if (name === "maintenance") {
+    const r = ev.record;
+    if (!r) { addEv(trace, "bad", "Result", chip("no valid record", "bad"), esc(ev.error || "")); return; }
+    const sev = `<span class="sev-${esc(r.severity)}">${esc(r.severity)}</span>`;
+    const list = a => a?.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<span style="color:var(--faint)">–</span>`;
+    const val = v => v === null || v === undefined || v === "" ? `<span style="color:var(--faint)">null</span>` : esc(v);
+    let body = `<dl class="record">
+      <dt>asset</dt><dd><b class="mono">${val(r.asset_id)}</b> · ${val(r.asset_description)}</dd>
+      <dt>category</dt><dd>${chip(esc(r.category), "accent")} &nbsp;severity ${sev}</dd>
+      <dt>downtime</dt><dd>${r.downtime_min === null ? val(null) : `<b>${esc(r.downtime_min)}</b> min`}</dd>
+      <dt>symptom</dt><dd>${val(r.symptom)}</dd>
+      <dt>cause</dt><dd>${val(r.suspected_cause)}</dd>
+      <dt>actions</dt><dd>${list(r.actions_taken)}</dd>
+      <dt>follow-up</dt><dd>${r.followup_required ? chip("required", "warn") + " " + val(r.followup) : chip("none", "ok")}</dd>
+      <dt>spare parts</dt><dd>${list(r.spare_parts)}</dd></dl>`;
+    if (ev.hits) body += goldChecks(ev.hits) + `<details><summary>accepted gold values</summary><pre>${esc(JSON.stringify(ev.gold, null, 1))}</pre></details>`;
+    body += `<details><summary>raw JSON</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`;
+    addEv(trace, "result", "Result · record", chip(`${ev.attempts} attempt${ev.attempts > 1 ? "s" : ""}`, ev.attempts > 1 ? "warn" : "ok") + chip(`${ev.tokens.toLocaleString()} tok`), body);
+  } else if (name === "planning" || name === "text") {
+    const ok = ev.ir && !(ev.findings || []).length;
+    let body = "";
+    if (ev.findings?.length) body += `<ul>${ev.findings.map(f => `<li><span class="chip">${esc(f.code)}</span> ${esc(f.message)}</li>`).join("")}</ul>`;
+    if (ev.diagram) body += (ev.gold_diagram ? `<div class="role" style="margin-top:8px">model</div>` : "") + renderDiagram(ev.diagram);
+    if (ev.gold_diagram) body += `<div class="role" style="margin-top:10px">reference model (gold)</div>` + renderDiagram(ev.gold_diagram);
+    if (!ev.ir && ev.content) body += `<details open><summary>last answer (did not parse)</summary><pre>${esc(clip(ev.content))}</pre></details>`;
+    if (ev.hits) body += goldChecks(ev.hits);
+    if (ev.expectations) body += `<div class="checks">${Object.entries(ev.expectations).map(([k, v]) => chip(`${v ? "✓" : "✗"} ${esc(k)}`, v ? "ok" : "bad")).join("")}</div>`;
+    if (ev.metrics) { const m = ev.metrics, pct = x => x == null ? "–" : Math.round(x * 100) + " %";
+      body += `<div class="checks">${chip("task recall " + pct(m.task_recall))}${chip("precision " + pct(m.task_precision))}${chip("footprint " + pct(m.footprint))}${Object.entries(m.footprint_pairs || {}).map(([k, v]) => chip(`${esc(k)} ${v[0]}/${v[1]}`)).join("")}</div>`;
+      if (m.footprint_disagreements?.length) body += `<details><summary>${m.footprint_disagreements.length} pair relations differ from the reference</summary><div class="tablewrap"><table class="data"><thead><tr><th>task</th><th>task</th><th>reference</th><th>model</th></tr></thead><tbody>${m.footprint_disagreements.map(d => `<tr><td>${esc(d.a)}</td><td>${esc(d.b)}</td><td>${esc(d.gold)}</td><td>${esc(d.model)}</td></tr>`).join("")}</tbody></table></div></details>`;
+      if (m.unmatched_gold?.length) body += `<div class="checks">${chip("missing", "warn")}${m.unmatched_gold.map(x => chip(esc(x))).join("")}</div>`;
+      if (m.unmatched_model?.length) body += `<div class="checks">${chip("extra", "warn")}${m.unmatched_model.map(x => chip(esc(x))).join("")}</div>`; }
+    if (ev.ir) body += `<details><summary>plan as JSON (IR)</summary><pre>${esc(JSON.stringify(ev.ir, null, 2))}</pre></details>`;
+    if (ev.bpmn) body += `<div class="row"><button class="btn secondary" data-bpmn="${encodeURIComponent(ev.bpmn)}" data-name="${esc((ev.ir?.id || "process") + ".bpmn")}">Download BPMN</button><span class="hint">opens in the Camunda Modeler</span></div>`;
+    addEv(trace, "result", name === "planning" ? "Plan" : "Process model", chip(ok ? "valid" : "not valid", ok ? "ok" : "bad") + chip(`${ev.attempts} attempt${ev.attempts > 1 ? "s" : ""}`, ev.attempts > 1 ? "warn" : "") + chip(`${(ev.tokens || 0).toLocaleString()} tok`), body);
+  } else if (name === "review") {
+    if (ev.error && !ev.defects?.length && !ev.summary) { addEv(trace, "bad", "Review", chip("failed", "bad"), esc(ev.error)); return; }
+    const domain = new Set(INFO.review.types.domain);
+    let body = ev.summary ? `<div class="answer">${esc(ev.summary)}</div>` : "";
+    body += ev.defects.length ? `<div style="margin-top:8px">${ev.defects.map(d =>
+        `<div class="msg">${chip(esc(d.type), domain.has(d.type) ? "tool" : "warn")} ${(d.elements || []).map(x => `<code>${esc(x)}</code>`).join(" ")}<div class="content">${esc(d.explanation)}</div></div>`).join("")}</div>`
+      : `<div class="checks">${chip("no defects reported", "ok")}</div>`;
+    body += renderDiagram(ev.diagram) + `<div class="dg-legend"><span>red = elements the model reported</span></div>`;
+    if (ev.counts) {
+      const c = ev.counts;
+      body += goldChecks(ev.hits) + `<div class="checks">${chip(`model found ${c.found}/${c.planted}`, c.found === c.planted ? "ok" : "bad")}${chip(`${c.false_positives} false alarm${c.false_positives === 1 ? "" : "s"}`, c.false_positives ? "warn" : "ok")}${chip(`validator alone ${c.validator_found}/${c.planted}`)}${chip(`combined ${c.combined_found}/${c.planted}`)}</div>`;
+      if (ev.detail.length) body += `<div class="tablewrap"><table class="data"><thead><tr><th>planted defect</th><th>kind</th><th>model</th><th>validator</th></tr></thead><tbody>${ev.detail.map(d =>
+        `<tr><td>${chip(esc(d.type))} ${esc(d.description)}</td><td>${d.domain ? "domain" : "structural"}</td><td>${d.model ? "✓" : "✗"}</td><td>${d.validator ? "✓" : "–"}</td></tr>`).join("")}</tbody></table></div>`;
+    }
+    addEv(trace, "result", "Review" + (ev.process?.name ? " · " + esc(ev.process.name) : ""), chip(`${ev.attempts} attempt${ev.attempts > 1 ? "s" : ""}`, ev.attempts > 1 ? "warn" : "ok") + (ev.hints ? chip("with validator hints", "accent") : ""), body);
+  } else if (name === "triage" || name === "parts") {
+    const s = ev.stats;
+    let body = ev.answer ? `<div class="answer">${renderAnswer(ev.answer, name)}</div>` : `<div class="chip bad">no answer (${esc(s.ending)})</div>`;
+    if (name === "triage") {
+      body += ev.work_orders.length ? ev.work_orders.map(w => `<dl class="record">
+        <dt>work order</dt><dd><b class="mono">${esc(w.number)}</b> · ${esc(w.machine_id)} · ${chip(esc(w.priority), w.priority === "high" ? "bad" : w.priority === "medium" ? "warn" : "")}</dd>
+        <dt>cause</dt><dd><code>${esc(w.cause_code)}</code></dd>
+        <dt>parts</dt><dd>${w.parts.length ? w.parts.map(x => `<code>${esc(x)}</code>`).join(" ") : '<span style="color:var(--faint)">–</span>'}</dd>
+        <dt>job</dt><dd>${esc(w.description)}</dd></dl>`).join("") : `<div class="checks">${chip("no work order created", "warn")}</div>`;
+    } else {
+      const p = ev.proposal;
+      body += p ? `<div class="tablewrap"><table class="data"><thead><tr><th>part</th><th>supplier</th><th>qty</th><th>unit €</th><th>shipping €</th><th>line €</th><th>delivery</th></tr></thead><tbody>${p.lines.map(l =>
+          `<tr><td><code>${esc(l.part_no)}</code></td><td>${esc(l.supplier_id)}</td><td>${esc(l.quantity)}</td><td>${esc(l.unit_price_eur.toFixed(2))}</td><td>${esc(l.shipping_eur.toFixed(2))}</td><td><b>${esc(l.line_total_eur.toFixed(2))}</b></td><td>${esc(l.earliest_delivery)}</td></tr>`).join("")}</tbody></table></div>
+          <div class="checks">${chip(esc(p.id), "accent")}${chip(`total ${p.total_eur.toFixed(2)} €`)}${chip("arrives by " + esc(p.latest_delivery))}${s.proposals > 1 ? chip(`revised ${s.proposals - 1}×`, "warn") : ""}</div>`
+        : `<div class="checks">${chip("no purchase proposal", "warn")}</div>`;
+    }
+    if (ev.hits) body += goldChecks(ev.hits) + `<details><summary>gold</summary><pre>${esc(JSON.stringify(ev.gold, null, 1))}</pre></details>`;
+    addEv(trace, "result", "Answer", chip(esc(s.ending), s.ending === "answer" ? "ok" : "bad") + chip(`${s.tool_calls} tool calls`) + (s.tool_errors ? chip(`${s.tool_errors} tool errors`, "warn") : ""), body);
+  } else if (name === "manual") {
+    let body = `<div class="answer">${renderAnswer(ev.answer, "manual")}</div><div class="checks">` +
+      (ev.cited.length ? ev.cited.map(s => chip("cites §" + esc(s))).join("") : chip("no citation", "warn")) +
+      (ev.refused ? chip("refused: not in manual", "warn") : "") + "</div>";
+    if (ev.hits) body += goldChecks(ev.hits) + `<details><summary>expected</summary><pre>${esc(JSON.stringify(ev.gold, null, 1))}</pre></details>`;
+    addEv(trace, "result", "Answer", "", body);
+  } else {
+    const s = ev.stats;
+    let body = ev.answer ? `<div class="answer">${renderAnswer(ev.answer, "agent")}</div>` : `<div class="chip bad">no answer (${esc(s.ending)})</div>`;
+    if (ev.hits) body += goldChecks(ev.hits, ev.gold.map(g => "gold: " + g.map(v => typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : v).join(" / ")));
+    addEv(trace, "result", "Answer", chip(esc(s.ending), s.ending === "answer" ? "ok" : "bad") + chip(`${s.tool_calls} tool calls`) + (s.tool_errors ? chip(`${s.tool_errors} SQL errors`, "warn") : ""), body);
+  }
+}
+
+/* ---------- live GPU / serving strip ---------- */
+async function gpuStats() {
+  let r; try { r = await (await fetch("/api/gpu")).json(); } catch { return; }
+  const bar = $("#gpubar"), parts = [];
+  const n = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+  const pct = v => v == null ? "–" : `${Math.round(v)} %`;
+  const meter = v => v == null ? "" : `<span class="meter"><i style="width:${Math.min(100, Math.max(0, v))}%"></i></span>`;
+  for (const g of r.gpus || []) {
+    const memPct = g.mem_total ? 100 * g.mem_used / g.mem_total : null;
+    let t = `<span class="grp"><span class="name">${(r.gpus.length > 1 ? `GPU ${esc(g.index)} · ` : "")}${esc(g.name)}</span>` +
+      `<span>util ${meter(g.util)} <b>${pct(g.util)}</b></span>` +
+      `<span title="${g.unified ? "GPU-allocated unified memory / total RAM" : "VRAM"}">${g.unified ? "GPU mem" : "VRAM"} ${meter(memPct)} <b>${n(g.mem_used / 1024, 1)}</b> / ${n(g.mem_total / 1024, 0)} GiB</span>`;
+    if (g.power != null) t += `<span><b>${n(g.power)}</b> W</span>`;
+    if (g.temp != null) t += `<span><b>${n(g.temp)}</b> °C</span>`;
+    parts.push(t + "</span>");
+  }
+  const sv = r.serving;
+  if (sv) {
+    let t = `<span class="grp" title="${esc(sv.url)} — the backend's own counters, all clients"><span class="name">${esc(sv.backend)}</span>` +
+      (sv.gen_tps_avg != null
+        ? (sv.gen_tps != null ? `<span title="decode / prefill rate of the requests that finished most recently">last done: gen <b>${n(sv.gen_tps, 1)}</b> · prefill <b>${n(sv.prompt_tps)}</b> tok/s</span>` : "") +
+          `<span title="oMLX session averages — the figures its dashboard shows">avg: gen <b>${n(sv.gen_tps_avg, 1)}</b> · prefill <b>${n(sv.prompt_tps_avg)}</b> tok/s</span>`
+        : `<span>gen <b>${n(sv.gen_tps, 1)}</b> tok/s</span><span>prompt <b>${n(sv.prompt_tps)}</b> tok/s</span>`) +
+      `<span>running <b>${n(sv.running)}</b> · waiting <b>${n(sv.waiting)}</b></span>`;
+    if (sv.kv_cache != null) t += `<span>KV cache ${meter(100 * sv.kv_cache)} <b>${pct(100 * sv.kv_cache)}</b></span>`;
+    const lv = sv.live;
+    if (lv && (lv.prefilling.length || lv.generating.length)) {
+      for (const p of lv.prefilling)
+        t += `<span class="live">live prefill ${meter(p.total ? 100 * p.processed / p.total : null)} <b>${n(p.processed)}</b> / ${n(p.total)} · <b>${n(p.speed)}</b> tok/s</span>`;
+      for (const g of lv.generating)
+        t += `<span class="live" title="decode tokens / time since generation started">live gen <b>${n(g.tps, 1)}</b> tok/s · ${n(g.tokens)} tok</span>`;
+    } else if (lv) t += sv.running ? `<span class="live">live: busy (prefill)</span>` : `<span>idle</span>`;
+    if (sv.prefix_hit != null) t += `<span>prefix hit <b>${pct(100 * sv.prefix_hit)}</b></span>`;
+    if (sv.model_mem != null) t += `<span title="${esc((sv.loaded || []).join(", "))}">models <b>${n(sv.model_mem / 2 ** 30, 1)}</b> / ${n(sv.model_mem_max / 2 ** 30, 0)} GiB</span>`;
+    parts.push(t + "</span>");
+  }
+  bar.hidden = !parts.length; bar.innerHTML = parts.join("");
+}
+
+/* ---------- boot ---------- */
+async function health() {
+  try { const r = await (await fetch("/api/health")).json();
+    $("#dot").className = "dot " + (r.ok ? "ok" : "bad");
+    $("#dot").title = r.ok ? (r.model_listed ? "reachable, model listed" : "reachable — model name not in /models: " + (r.models || []).join(", ")) : r.error;
+  } catch { $("#dot").className = "dot bad"; }
+}
+(async function boot() {
+  const t = store.get("uc-theme"); if (t) document.documentElement.dataset.theme = t;
+  $("#theme").addEventListener("click", () => {
+    const dark = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim().startsWith("#0");
+    document.documentElement.dataset.theme = dark ? "light" : "dark"; store.set("uc-theme", document.documentElement.dataset.theme); });
+  INFO = await (await fetch("/api/info")).json();
+  $("#endpoint").textContent = `${INFO.model} @ ${INFO.base_url}`;
+  $("#endpoint").title = `${INFO.model} @ ${INFO.base_url}`;
+  for (const [name, c] of Object.entries(CASES)) {
+    const b = h("button", { role: "tab", "data-case": name }, `<b>${esc(c.title)}</b><small>${esc(c.sub)}</small>`);
+    b.addEventListener("click", () => selectTab(name)); $("#tabs").appendChild(b);
+    buildCase(name);
+  }
+  const want = location.hash.slice(1) || store.get("uc-tab");
+  selectTab(CASES[want] ? want : "maintenance");
+  health(); setInterval(health, 15000);
+  // The sticky top bar wraps on narrow windows; keep the input column below it.
+  new ResizeObserver(([e]) => document.documentElement.style.setProperty("--top-h", e.target.offsetHeight + "px"))
+    .observe($(".top"));
+  gpuStats(); setInterval(() => { if (!document.hidden) gpuStats(); }, 2000);
+})();
+</script>
+</body>
+</html>

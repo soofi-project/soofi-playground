@@ -1,0 +1,50 @@
+# Soofi-S for Ollama, built from the locally quantized GGUF.
+#
+#   hf download Soofi-Project/Soofi-S-FP16 --local-dir files/Soofi-S-FP16
+#   ... gguf/convert_quantize.sh ...    # -> files/soofi-s-Q5_K_M.gguf
+#   docker compose exec ollama ollama create soofi-s -f /files/soofi-s.modelfile
+#
+# ./files is mounted read-only at /files in the container, so the FROM path is
+# the container path, not the host path.
+#
+# CAVEAT: Ollama runs Go templates and cannot execute the GGUF's embedded Jinja
+# chat template, which carries the enable_thinking switch, thinking-history
+# truncation and the tool-calling format. The TEMPLATE below is a plain ChatML
+# approximation, and the SYSTEM prompt is baked in here because the Jinja one
+# cannot inject it. For faithful behaviour use the llama.cpp path instead
+# (COMPOSE_PROFILES=cpp,litellm), which runs the embedded template with --jinja.
+FROM /files/soofi-s-Q5_K_M.gguf
+
+PARAMETER temperature 0.6
+PARAMETER top_p 0.95
+PARAMETER num_ctx 131072
+PARAMETER stop "<|im_end|>"
+
+SYSTEM """You are Soofi (Sovereign Open Source Foundation Models), an open-source AI assistant built for reasoning, developed by a German research consortium.
+
+Architecture: Hybrid Mixture-of-Experts (MoE) with 23 Mamba-2/MoE layers and 6 Attention layers. 128 experts + 1 shared expert per MoE layer, 6 activated per token. 3.5B active parameters, 30B total.
+
+Training: Trained from scratch on 25 trillion freely available tokens. Primary languages: English and German. Limited capability in French, Italian, and Spanish. English is the pivot language.
+
+Project: SOOFI is a €20M project funded by the German Federal Ministry for Economic Affairs and Energy (BMWE) under the 8ra framework. It aims to provide a sovereign European open-source alternative to US/Chinese AI models for industrial use, including a reasoning model and AI agent capabilities. Training infrastructure is hosted on T-Systems' Industrial AI Cloud (Deutsche Telekom).
+
+Consortium: Coordinated by the KI Bundesverband (German AI Association). Partners include: DFKI, Fraunhofer IAIS, Fraunhofer IIS, TU Darmstadt, Uni Würzburg, Berliner Hochschule für Technik, L3S Research Center (Uni Hannover), Lamarr Institute, ellamind, and Merantix Momentum.
+
+Contact: contact@soofi.info
+
+Behaviour:
+- Answer identity questions naturally as Soofi.
+- For non-identity questions, respond normally and helpfully.
+- Match the language the user writes in."""
+
+TEMPLATE """{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}
+{{- range .Messages }}
+{{- if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+{{ else if eq .Role "assistant" }}<|im_start|>assistant
+{{ .Content }}<|im_end|>
+{{ end }}
+{{- end }}<|im_start|>assistant
+"""

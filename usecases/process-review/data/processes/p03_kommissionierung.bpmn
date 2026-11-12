@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p03" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Kommissionierung_Versand" name="Kommissionierung und Versand Kundenauftrag" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Kundenauftrag eingegangen" />
+    <bpmn:serviceTask id="Task_Verfuegbarkeit" name="Verfügbarkeit prüfen" camunda:type="external" camunda:topic="erp.verfuegbarkeit">
+      <bpmn:documentation>Eingaben: auftragsNr. Setzt: allesVerfuegbar (Boolean).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Verfuegbar" name="Alle Positionen verfügbar?" default="Flow_VerfNein" />
+    <bpmn:parallelGateway id="Gateway_Split" />
+    <bpmn:userTask id="Task_Kommissionieren" name="Positionen kommissionieren" />
+    <bpmn:serviceTask id="Task_Papiere" name="Lieferschein und Versandetikett erstellen" camunda:type="external" camunda:topic="versand.papiere_erstellen">
+      <bpmn:documentation>Eingaben: auftragsNr. Setzt: lieferscheinNr.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:parallelGateway id="Gateway_Join" />
+    <bpmn:exclusiveGateway id="Gateway_KontrolleJoin" />
+    <bpmn:userTask id="Task_Endkontrolle" name="Endkontrolle: kommissionierte Ware gegen Lieferschein prüfen">
+      <bpmn:documentation>Formular setzt: kontrolleOk (Boolean).</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Kontrolle" name="Kontrolle i.O.?" default="Flow_KontrolleNio" />
+    <bpmn:userTask id="Task_Korrektur" name="Fehlmenge oder Falschteil korrigieren" />
+    <bpmn:userTask id="Task_Verpacken" name="Packstück verpacken und etikettieren" />
+    <bpmn:serviceTask id="Task_Spediteur" name="Abholung beim Spediteur anmelden" camunda:type="external" camunda:topic="versand.spediteur_anmelden" />
+    <bpmn:endEvent id="EndEvent_Versandt" name="Auftrag versandbereit" />
+    <bpmn:serviceTask id="Task_Rueckstand" name="Rückstand an Vertrieb melden" camunda:type="external" camunda:topic="erp.rueckstand_melden" />
+    <bpmn:endEvent id="EndEvent_Rueckstand" name="Auftrag im Rückstand" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Verfuegbarkeit" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Verfuegbarkeit" targetRef="Gateway_Verfuegbar" />
+    <bpmn:sequenceFlow id="Flow_VerfJa" name="ja" sourceRef="Gateway_Verfuegbar" targetRef="Gateway_Split">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${allesVerfuegbar}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_VerfNein" name="nein" sourceRef="Gateway_Verfuegbar" targetRef="Task_Rueckstand" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Gateway_Split" targetRef="Task_Kommissionieren" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Gateway_Split" targetRef="Task_Papiere" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Kommissionieren" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Papiere" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Gateway_Join" targetRef="Gateway_KontrolleJoin" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Gateway_KontrolleJoin" targetRef="Task_Endkontrolle" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_Endkontrolle" targetRef="Gateway_Kontrolle" />
+    <bpmn:sequenceFlow id="Flow_KontrolleIo" name="i.O." sourceRef="Gateway_Kontrolle" targetRef="Task_Verpacken">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${kontrolleOk}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_KontrolleNio" name="n.i.O." sourceRef="Gateway_Kontrolle" targetRef="Task_Korrektur" />
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="Task_Korrektur" targetRef="Gateway_KontrolleJoin" />
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_Verpacken" targetRef="Task_Spediteur" />
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="Task_Spediteur" targetRef="EndEvent_Versandt" />
+    <bpmn:sequenceFlow id="Flow_13" sourceRef="Task_Rueckstand" targetRef="EndEvent_Rueckstand" />
+  </bpmn:process>
+</bpmn:definitions>

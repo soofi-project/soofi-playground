@@ -1,0 +1,85 @@
+# Hermes Agent provider config (docker/agents.yml service "hermes", profile
+# "agent"). Points at the LiteLLM gateway — the same OpenAI-compatible entry
+# point Open WebUI uses — so this file does not change when VLLM_MODEL
+# changes, and (as of the "Soofi-S (Agent Backend)" litellm/config.yaml entry)
+# not when the backend (vllm vs. cpp) changes either: default_model below
+# targets that backend-neutral name, which LiteLLM load-balances/fails over
+# across both backends' deployments — see litellm/config.yaml for how.
+#
+# To hit vLLM directly instead (skips the gateway, only works with the vllm
+# profile up), change `api` below to http://vllm:8000/v1.
+#
+# context_length is NOT read from .env's MAX_MODEL_LEN (this file gets no
+# Compose variable substitution) — the two are set independently and MUST be
+# kept in sync by hand (.env.template's default is 131072, same as here).
+# Both vllm's --max-model-len and llama.cpp's -c read the same MAX_MODEL_LEN,
+# so this applies to whichever backend is actually active. If the backend's
+# actual context window ever drops below the context_length values below,
+# requests near/above that length get a plain 400 from it
+# ("max_tokens=... cannot be greater than max_model_len=...").
+#
+# context_length has to be set in BOTH places below — verified 2026-09-01
+# against nousresearch/hermes-agent:v2026.8.31 (app version 0.21.0, pinned in
+# docker/agents.yml): providers.soofi.context_length is the documented
+# schema, but this version's model_metadata autodetect does not read it. With
+# only that set, it logs "Could not determine context length ... falling
+# back to 256,000 tokens", requests max_tokens up to that budget, gets a
+# vLLM 400, and Hermes' own context-compression loop mis-files the 400 as
+# "Context length exceeded... Cannot compress further." model.context_length
+# is what this version's autodetect fallback actually checks — and
+# separately, Hermes hard-refuses ("server_error") any value below 64,000
+# regardless of which key sets it, so this can't be lowered to match the
+# 32768 default even if the two files were made to agree.
+# Hermes 0.23 (since 2026-11-09): `api` is what 0.21 reads, `base_url` what
+# later versions' runtime_provider names — both set. Both context_length keys
+# are still needed.
+providers:
+  soofi:
+    api: http://litellm:4000/v1
+    base_url: http://litellm:4000/v1
+    api_key: sk-local
+    default_model: Soofi-S (Agent Backend)
+    context_length: 131072
+
+model:
+  default: Soofi-S (Agent Backend)
+  provider: custom:soofi
+  context_length: 131072
+  # Per-call output cap. Without it this version sends NO max_tokens for a
+  # custom provider ("max_tokens": null in the stored session's model_config),
+  # so vLLM allows a single turn up to max_model_len minus the prompt, ~116k
+  # tokens — and `hermes -z` has no turn limit either. One benchmark run
+  # (2026-09-22) sat 420 s on its first call without a reply.
+  # 16384 is twice opencode's limit.output: Hermes recovers from a
+  # finish_reason "length" by itself (length-continuation retries), so the cap
+  # bounds a runaway turn without ending the session.
+  # Hermes 0.23 no longer reads model.max_tokens (checked on the wire: no
+  # max_tokens is sent); kept for 0.21 and in case it returns.
+  max_tokens: 16384
+# No execute_code tool (toolset code_execution). With it, Soofi-S writes the
+# whole task as one 3-10 KB Python batch script and, on the next long script,
+# falls into Terminus-2's JSON reply format instead of a tool call. Without
+# it, measurably fewer runs end that way and more tasks pass, at the same
+# duration, and the model does not move the scripts into terminal heredocs.
+# Hermes 0.23 reads agent.disabled_toolsets.
+# The terminal and file tools work in /workspace, which docker/agents.yml
+# mounts from .env's HERMES_WORKSPACE. Unset, they start in /opt/hermes.
+terminal:
+  cwd: /workspace
+agent:
+  disabled_toolsets:
+    - code_execution
+# No tool_search catalog: every tool in the tool list, as Hermes 0.21 had it.
+# Hermes 0.23 hides todo_list (and process_manage, session_search,
+# cronjob_manage, browser_vault) behind tool_search / tool_describe /
+# tool_call, and Soofi-S never takes that detour: asked for a todo list, it
+# writes todo.txt into the repo and leaves it untracked. With tool_search off
+# markedly more long multi-step tasks pass, and leftover uncommitted changes
+# all but disappear. Connectors (Nous tool gateway, manage_connections) are
+# off as in the measured setup.
+tools:
+  tool_search:
+    enabled: "off"
+  connectors:
+    enabled: false
+_config_version: 52

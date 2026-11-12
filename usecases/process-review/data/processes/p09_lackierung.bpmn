@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p09" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Lackierung_Schichtdicke" name="Lackierung mit Schichtdickenprüfung" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Teile aus Vorbehandlung" />
+    <bpmn:serviceTask id="Task_Lackieren" name="Pulverbeschichten" camunda:type="external" camunda:topic="lackieranlage.beschichten">
+      <bpmn:documentation>Eingaben: chargeNr, farbton.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Einbrennen" name="Einbrennen im Ofen" camunda:type="external" camunda:topic="ofen.einbrennen">
+      <bpmn:documentation>Eingaben: chargeNr, temperatur = 180, dauerMin = 20.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_Schichtdicke" name="Schichtdicke messen" camunda:type="external" camunda:topic="qs.schichtdicke_messen">
+      <bpmn:documentation>Eingaben: chargeNr. Setzt: schichtdickeOk (Boolean, true wenn alle Messpunkte zwischen 60 und 80 µm liegen).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Schicht" name="Schichtdicke i.O.?" default="Flow_Io" />
+    <bpmn:userTask id="Task_Entschichten" name="Teile entschichten und zurück in Vorbehandlung" />
+    <bpmn:endEvent id="EndEvent_Nacharbeit" name="Teile in Nacharbeit" />
+    <bpmn:serviceTask id="Task_Montage" name="Teile an Montage übergeben" camunda:type="external" camunda:topic="intralogistik.transport" />
+    <bpmn:endEvent id="EndEvent_Fertig" name="Teile lackiert" />
+    <bpmn:serviceTask id="Task_Archiv" name="Messprotokoll archivieren" camunda:type="external" camunda:topic="qs.protokoll_archivieren">
+      <bpmn:documentation>Eingaben: chargeNr. Kunde verlangt das Protokoll für jede Charge.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Lackieren" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Lackieren" targetRef="Task_Einbrennen" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Einbrennen" targetRef="Task_Schichtdicke" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Schichtdicke" targetRef="Gateway_Schicht" />
+    <bpmn:sequenceFlow id="Flow_Nio" name="n.i.O." sourceRef="Gateway_Schicht" targetRef="Task_Entschichten">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${schichtdickeOk}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Io" name="i.O." sourceRef="Gateway_Schicht" targetRef="Task_Montage" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Entschichten" targetRef="EndEvent_Nacharbeit" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Montage" targetRef="EndEvent_Fertig" />
+  </bpmn:process>
+</bpmn:definitions>

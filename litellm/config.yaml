@@ -1,0 +1,189 @@
+# LiteLLM gateway for every OpenAI-compatible backend in this repo (see
+# docker/serving.yml, profiles "vllm"/"cpp"/"agent"). Open WebUI connects to
+# ONLY http://litellm:4000/v1 and sees all entries below; whichever backend's
+# profile is not actually running just errors on request until its server is
+# up. Keeping Open WebUI on this single endpoint (rather than also pointing
+# it at vllm/hermes directly) is the point — one thing to reach, one place
+# routing changes when a backend is swapped.
+#
+# api_base uses the internal container port, not the mapped host port
+# (8000 / 8081 / 8642 on the host).
+model_list:
+  # vLLM serving one of the published variants (FP16 / FP8).
+  # Which one is decided by VLLM_MODEL in .env; the served name is fixed to
+  # soofi-s so this routing does not have to change with the variant.
+  - model_name: Soofi-S (vLLM)
+    litellm_params:
+      model: openai/soofi-s
+      api_base: http://vllm:8000/v1
+      api_key: sk-local
+
+  # llama.cpp serving the locally built GGUF.
+  - model_name: Soofi-S (Llama.cpp)
+    litellm_params:
+      model: openai/soofi-s
+      api_base: http://llama-cpp:8080/v1
+      api_key: sk-local
+
+  # Hermes Agent's own OpenAI-compatible API (profile "agent") — Soofi-S
+  # through Hermes' agent loop instead of plain, see README "Agentic loop:
+  # Hermes Agent". model_name follows the same "Soofi-S (<how you're talking
+  # to it>)" picker naming as the other two entries above, so all three show
+  # up as one recognizable family in Open WebUI's dropdown.
+  # litellm_params.model stays openai/hermes-agent (Hermes' own /v1/models
+  # id) rather than matching model_name: Hermes ignores whatever "model" the
+  # request names anyway (always answers with its own configured backing
+  # model), so this is just the more meaningful value for debugging/logs.
+  # api_key is os.environ/... (LiteLLM's env-var-lookup syntax, resolved at
+  # request time) because HERMES_API_KEY, unlike sk-local, is a real
+  # per-deployment value with a ${..:-default} in docker/serving.yml —
+  # threaded into this container's environment there, not hardcoded here.
+  - model_name: Soofi-S (Hermes Agent)
+    litellm_params:
+      model: openai/hermes-agent
+      api_base: http://hermes:8642/v1
+      api_key: os.environ/HERMES_API_KEY
+
+  # Backend-neutral target for Hermes' OWN outbound requests (hermes/config.yaml
+  # default_model / model.default), so that file does not have to be flipped
+  # by hand every time you swap the vllm <-> cpp profile — see AGENTS.md.
+  # Two deployments sharing one model_name is LiteLLM's supported load-balancing
+  # pattern: its router picks one per request and, on a connection failure,
+  # retries with another (router_settings below). Since vllm/cpp are mutually
+  # exclusive GPU-reserving profiles, exactly one of these is ever actually
+  # reachable, so this always converges on whichever is live. Open WebUI and
+  # everything else keeps using the two named entries above directly; this
+  # entry exists only for Hermes to target.
+  # health_check_max_tokens: 1 keeps the background probe (general_settings
+  # below) to one generated token — without it the probe is an ordinary chat
+  # turn and the model starts reasoning.
+  - model_name: Soofi-S (Agent Backend)
+    litellm_params:
+      model: openai/soofi-s
+      api_base: http://vllm:8000/v1
+      api_key: sk-local
+    model_info:
+      health_check_max_tokens: 1
+  - model_name: Soofi-S (Agent Backend)
+    litellm_params:
+      model: openai/soofi-s
+      api_base: http://llama-cpp:8080/v1
+      api_key: sk-local
+    model_info:
+      health_check_max_tokens: 1
+  # The same vLLM model under its raw name (docker/serving.yml): parsed as
+  # plain qwen3_coder, without soofi_qwen3_coder's conversions. For A/B
+  # measurements of the parser, both conditions on one engine
+  # at the same time; vLLM only, no failover. No comma in the name: LiteLLM
+  # splits a requested model at commas.
+  - model_name: Soofi-S (Agent Backend raw)
+    litellm_params:
+      model: openai/soofi-s-raw
+      api_base: http://vllm:8000/v1
+      api_key: sk-local
+  # The same as "Soofi-S (vLLM)" (vLLM only, parser) but outside
+  # soofi_retry's model groups (SOOFI_RETRY_EMPTY_MODELS): an empty reply is
+  # passed on as it is. For an A/B of the retry against
+  # "Soofi-S (vLLM)": same deployment, same routing, one engine, same time.
+  - model_name: Soofi-S (vLLM noretry)
+    litellm_params:
+      model: openai/soofi-s
+      api_base: http://vllm:8000/v1
+      api_key: sk-local
+
+router_settings:
+  # Makes "Soofi-S (Agent Backend)" above fail over instead of surfacing a
+  # connection error when the router's per-request deployment pick lands on
+  # the currently-inactive backend. Both settings were needed — verified
+  # empirically 2026-09-02 against the live stack in BOTH directions
+  # (vllm up/cpp down and cpp up/vllm down), see AGENTS.md:
+  # - allowed_fails: 1 (LiteLLM default: 3) puts a deployment on cooldown
+  #   after its FIRST failure. Without this, a retry can still re-pick the
+  #   same dead deployment (LiteLLM default allowed_fails=3 needs 3 failures
+  #   before excluding it) — measured 16-50% request failure rate with
+  #   num_retries alone.
+  # - num_retries: 3 (4 attempts total). This does NOT make failures
+  #   impossible — cooldown recording is not perfectly synchronous with the
+  #   retry's deployment pick, so a request can still, rarely, exhaust every
+  #   attempt on the dead deployment (observed: 1 failure in ~80 live
+  #   requests across both directions, clustered right after a litellm
+  #   restart or a cooldown-window expiry, never in steady state). Treat
+  #   this as "very unlikely, not impossible" — a caller (Hermes included)
+  #   can still see an occasional raw 500 from this entry.
+  # The cooldown alone is not enough for agent traffic (2026-11-01): it
+  # expires after LiteLLM's default 5 s (DEFAULT_COOLDOWN_TIME_SECONDS), and
+  # an agent sends its next request after a reasoning turn, 10-180 s later,
+  # so the dead deployment is back in the pool every time. The measurement
+  # above sent requests 2 s apart and could not see that. The fix is the
+  # health-check routing in general_settings below.
+  # Cooldowns are OFF since 2026-11-07 (disable_cooldowns, replacing
+  # allowed_fails: 1). Under load they cooled down the LIVE backend: in a
+  # benchmark (~70 agent sessions at once) vLLM twice dropped one
+  # pooled connection ("Server disconnected", aiohttp), the vllm deployment
+  # went on cooldown after that single failure, the cpp one was already
+  # filtered out as unhealthy, and for 5 s every request got 429 "No
+  # deployments available" — ~150 requests across both agents (both retried;
+  # no run was lost). The dead backend is now the health check's job; what
+  # cooldowns still covered was only the ~30 s after a litellm restart
+  # before the first probe, where a retry can now re-pick the dead backend
+  # (4 attempts at 1/2 each: ~6 % of requests in that window fail).
+  disable_cooldowns: true
+  num_retries: 3
+
+general_settings:
+  # Health-check routing for "Soofi-S (Agent Backend)", added 2026-11-01 in
+  # place of a 1 h cooldown. LiteLLM probes each deployment of the listed
+  # group every health_check_interval seconds and the router drops the ones
+  # marked unhealthy before it picks (router.py
+  # _async_filter_health_check_unhealthy_deployments). Read from the code of
+  # the running ghcr.io/berriai/litellm:main-latest, not from docs:
+  # - enable_health_check_routing turns the filter on; without it the probes
+  #   are monitoring only. It is skipped entirely when an allowed_fails_POLICY
+  #   is set (plain allowed_fails, as here, is fine) unless the group is
+  #   listed in background_health_check_model_groups.
+  # - background_health_check_model_groups limits probing AND filtering to
+  #   this group. That matters: unscoped, LiteLLM would also probe
+  #   "Soofi-S (Hermes Agent)" every interval, i.e. run a full Hermes agent
+  #   turn with its ~13k-token prompt twice a minute.
+  # - Safety net: if every deployment of the group is marked unhealthy, the
+  #   filter returns all of them instead of none. So a live vLLM that failed
+  #   one probe is never locked out; at worst it is skipped until the next
+  #   probe, 30 s later: every probe rewrites the verdict of every
+  #   deployment in the group.
+  # - health_check_staleness_threshold: 600 (the default, set explicitly
+  #   because it matters). The health state is ONE entry in the router's
+  #   in-memory cache, stored with a TTL of 1.5x this threshold, and that
+  #   cache holds at most 200 items and evicts the earliest-expiring ones
+  #   first (caching/in_memory_cache.py). With 90 (TTL 135 s) the entry was
+  #   evidently evicted under traffic and routing fell back to plain shuffle
+  #   until the next probe: 6 of 80 requests retried, against 0 of 80 on a
+  #   second instance with 600 at the same time. The eviction itself was
+  #   inferred, not observed. The cost of 600: if the probe loop itself
+  #   died, its last verdict would hold for up to 10 min.
+  # - health_check_ignore_transient_errors: a probe answered with 408/429
+  #   (vLLM busy under a load sweep) does not mark vLLM unhealthy.
+  # - Each probe is one chat request with max_tokens 1 (model_info above).
+  # Health state lives in LiteLLM's process (no redis), so a restart starts
+  # with no verdicts and plain cooldown/retry routing until the first probe.
+  # Measured with vllm up / cpp down, 40 requests 3 s apart
+  # (requests that needed a LiteLLM-internal retry / failed with 500):
+  # default cooldown 15/40 and 1; 1 h cooldown 2/40 then 0/40; this
+  # health-check routing 0/40 and 0/40 (after the first probe).
+  background_health_checks: true
+  health_check_interval: 30
+  health_check_staleness_threshold: 600
+  enable_health_check_routing: true
+  health_check_ignore_transient_errors: true
+  background_health_check_model_groups:
+    - Soofi-S (Agent Backend)
+
+litellm_settings:
+  # Drop unknown parameters from Open WebUI instead of raising an error.
+  drop_params: true
+  # soofi_retry (litellm/soofi_retry.py, mounted next to this file): a reply
+  # of "Soofi-S (Agent Backend)" or "Soofi-S (vLLM)" with neither content nor
+  # a tool call, to a
+  # request that offers tools, is requested again (up to 2x, SOOFI_RETRY_EMPTY
+  # in docker/serving.yml). Soofi-S sometimes ends a turn with reasoning only;
+  # a harness takes that as the end.
+  callbacks: soofi_retry.proxy_handler_instance

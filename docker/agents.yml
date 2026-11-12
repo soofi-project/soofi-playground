@@ -1,0 +1,217 @@
+# Agents (profiles "agent", "opencode", "pi", "openclaw"): clients of the stack that reach
+# Soofi-S through LiteLLM; no GPU. Included from docker-compose.yml with
+# project_directory ".", so relative paths are relative to the repo root.
+
+services:
+  # --- Hermes Agent: agentic loop against Soofi-S over the OpenAI API ------
+  # NousResearch's Hermes Agent (nousresearch/hermes-agent), talking to
+  # Soofi-S the same way Open WebUI does: through the LiteLLM gateway, model
+  # name "Soofi-S (Agent Backend)" (a backend-neutral alias — see
+  # litellm/config.yaml). Needs the vllm/cpp + litellm profiles also running — on
+  # its own it has nothing to answer it. Config lives in ./hermes/config.yaml
+  # (tracked); everything else Hermes writes under /opt/data (sessions,
+  # memories, skills, logs) is host-mounted and gitignored, same split as
+  # files/*.modelfile vs. files/**.
+  #
+  # Verified end-to-end 2026-09-01 (README/AGENTS.md have the details).
+  # Needs MAX_MODEL_LEN >= 64,000 — Hermes hard-refuses any context below
+  # that — which the 131072 default satisfies (matches hermes/config.yaml):
+  #   COMPOSE_PROFILES=vllm,litellm,agent docker compose up -d
+  hermes:
+    # Pinned like VLLM_IMAGE above, and for the same reason: the version the
+    # model.context_length / providers.*.context_length behavior was verified
+    # against — see hermes/config.yaml and AGENTS.md. v2026.8.31 (0.21.0)
+    # until 2026-11-09; v0.23.0 since, the version the agent workarounds
+    # here were measured with.
+    image: nousresearch/hermes-agent:v0.23.0
+    container_name: soofi-hermes
+    profiles: ["agent"]
+    command: ["gateway", "run"]
+    ports:
+      - "8642:8642"     # OpenAI-compatible API + health endpoint
+      - "9119:9119"     # web dashboard, only live if HERMES_DASHBOARD=1
+    volumes:
+      - ./hermes:/opt/data
+      # What the agent's terminal works in (terminal.cwd in
+      # hermes/config.yaml). Without it the terminal starts in /opt/hermes,
+      # Hermes' own code. scripts/up_agent.sh creates the directory first.
+      - ${HERMES_WORKSPACE}:/workspace
+    environment:
+      - API_SERVER_ENABLED=true
+      - API_SERVER_HOST=0.0.0.0
+      - API_SERVER_KEY=${HERMES_API_KEY}
+      - HERMES_DASHBOARD=${HERMES_DASHBOARD}
+      # Without these the entrypoint chowns ./hermes to uid/gid 10000 on
+      # first start, same problem the --user flag avoids for the ad-hoc
+      # docker run commands elsewhere in this repo (see AGENTS.md).
+      - HERMES_UID=${HERMES_UID}
+      - HERMES_GID=${HERMES_GID}
+    # No depends_on: same reasoning as open-webui below — it would
+    # force-activate whichever profile owns the dependency. litellm just has
+    # to already be up for the agent to get real answers instead of errors.
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+  # --- opencode: coding agent against Soofi-S, its own browser UI ----------
+  # anomalyco/opencode, wired as a CLIENT of this stack exactly like Hermes:
+  # through the LiteLLM gateway, over the standard OpenAI API. The difference
+  # that shapes everything below: opencode exposes NO OpenAI-compatible API of
+  # its own (its server speaks its own sessions/messages/events REST API), so
+  # it cannot be a litellm/config.yaml model_list entry and never appears in
+  # Open WebUI's picker. It brings its own browser UI instead — `web` below,
+  # on port 4096 — and is a second frontend next to Open WebUI, not a model
+  # inside it.
+  #
+  # A client, not a GPU backend: no gpu reservation, it does not fight
+  # vllm/cpp/ollama for the card. Needs vllm/cpp + litellm actually running to
+  # get answers instead of connection errors, but declares no depends_on —
+  # same reasoning as hermes and open-webui: that would force-activate the
+  # depended-on profile.
+  #
+  # Which model it talks to lives in opencode/opencode.jsonc (tracked), not
+  # here — pointed at with OPENCODE_CONFIG so neither $HOME nor a stray
+  # opencode.json in the workspace can shadow it. Everything opencode writes
+  # at runtime (sessions, logs, downloaded helper binaries) goes to
+  # ./opencode/home, host-mounted and gitignored, same split as hermes/.
+  opencode:
+    # Not a published image: the official one has no bash and no git — see
+    # opencode/Dockerfile. `image:` only names the locally built result.
+    build:
+      context: ./opencode
+      # Language runtimes for the workspace, off by default — see
+      # opencode/Dockerfile and .env's OPENCODE_EXTRA_PACKAGES.
+      args:
+        EXTRA_PACKAGES: "${OPENCODE_EXTRA_PACKAGES}"
+    image: soofi-opencode:1.19.5
+    container_name: soofi-opencode
+    profiles: ["opencode"]
+    # The base image runs as root, so without this every file the agent
+    # creates in the workspace would be root-owned on the host — the same
+    # problem HERMES_UID/GID solves for hermes, one mechanism simpler.
+    # scripts/up_opencode.sh fills these in from the calling user.
+    user: "${OPENCODE_UID}:${OPENCODE_GID}"
+    working_dir: /workspace
+    # `web` = headless server + browser UI. `serve` (API only) and `run`
+    # (one-shot prompt) are the same binary; a TUI against this container is
+    # `docker compose exec -it opencode opencode attach`.
+    command: ["web", "--hostname", "0.0.0.0", "--port", "4096"]
+    ports:
+      # Bound to localhost deliberately: this UI executes shell commands and
+      # edits files in the mounted workspace. OPENCODE_SERVER_PASSWORD (below)
+      # is the only auth there is — set it before changing this to 0.0.0.0.
+      - "127.0.0.1:${OPENCODE_PORT}:4096"
+    volumes:
+      - ./opencode/opencode.jsonc:/config/opencode.jsonc:ro
+      # Referenced from opencode.jsonc's "instructions". Carries the
+      # termination rule without which a long agent run never ends. The
+      # whole file is prompt text, comments included — its rationale is in
+      # opencode.jsonc, not in the file.
+      - ./opencode/instructions.md:/config/instructions.md:ro
+      # Referenced from opencode.jsonc's agent.build.prompt: replaces
+      # opencode's own base system prompt. Prompt text byte for byte too.
+      - ./opencode/agent-prompt.md:/config/agent-prompt.md:ro
+      # Plugins referenced from opencode.jsonc's "plugin" (soofi-guard: harness
+      # workarounds for Soofi-S, see the file). A directory mount, so editing a
+      # plugin on the host is seen without recreating the container.
+      - ./opencode/plugins:/config/plugins:ro
+      - ./opencode/home:/home/opencode
+      # What the agent may actually read and write. Defaults to
+      # ./opencode/workspace (gitignored) rather than this repo, so an agent run cannot rewrite
+      # the recipes that started it. Create it before `up` or Docker will,
+      # as root — scripts/up_opencode.sh does.
+      - ${OPENCODE_WORKSPACE}:/workspace
+    environment:
+      # opencode keeps sessions, logs and its binary cache under $HOME;
+      # without this it would use the base image's /root, unwritable for the
+      # uid above.
+      - HOME=/home/opencode
+      - OPENCODE_CONFIG=/config/opencode.jsonc
+      # HTTP basic auth for the web UI (username defaults to "opencode").
+      # Empty = no auth at all, which is why the port stays on localhost.
+      - OPENCODE_SERVER_PASSWORD=${OPENCODE_SERVER_PASSWORD}
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+  # --- Pi: terminal coding agent, run on demand -----------------------------
+  # @earendil-works/pi-coding-agent in its own image (pi/Dockerfile), so the
+  # host stays clean and the agent sees only the workspace. Pi is a TUI, not
+  # a server: start it with `scripts/pi.sh` (= docker compose run --rm pi),
+  # not with `up`. The entrypoint (pi/soofi-pi.sh) links pi/models.json
+  # (provider: LiteLLM's "Soofi-S (Agent Backend)") and the soofi-pi-guard
+  # extension into Pi's agent directory; sessions and settings go to
+  # ./pi/home, gitignored.
+  pi:
+    build:
+      context: ./pi
+      args:
+        EXTRA_PACKAGES: "${PI_EXTRA_PACKAGES}"
+    image: soofi-pi:1.5.0
+    profiles: ["pi"]
+    user: "${PI_UID}:${PI_GID}"
+    working_dir: /workspace
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./pi/models.json:/soofi/models.json:ro
+      - ./pi/soofi-pi-guard.ts:/soofi/soofi-pi-guard.ts:ro
+      - ./pi/home:/home/pi
+      - ${PI_WORKSPACE}:/workspace
+    environment:
+      - HOME=/home/pi
+      # No update check or telemetry calls home from the container.
+      - PI_SKIP_VERSION_CHECK=1
+      - PI_TELEMETRY=0
+      # Passed through from the shell when set: SOOFI_GUARD=0 scripts/pi.sh
+      # runs Pi without soofi-pi-guard (for an A/B). Unset = guard on.
+      - SOOFI_GUARD
+    networks:
+      - soofi-net
+
+  # --- OpenClaw: always-on assistant with its own web UI ----------------------
+  # The official image, pinned. openclaw/openclaw.json (tracked: provider
+  # LiteLLM's "Soofi-S (Agent Backend)", workspace ./openclaw/workspace, gateway with a
+  # token from .env) is a SEED: openclaw/start.sh copies it to
+  # ./openclaw/.openclaw/openclaw.json on the very first start only. From
+  # then on that copy belongs to OpenClaw — the image runs `openclaw doctor
+  # --fix` before every gateway start and rewrites its config (timestamps,
+  # migrations), so it cannot be the tracked file. Change the running config
+  # with `docker compose exec openclaw openclaw config set ...`, or delete
+  # the copy to seed again. Everything else under ./openclaw (state,
+  # sessions, SQLite, doctor backups) is gitignored, same split as hermes/.
+  # Control UI: http://localhost:${OPENCLAW_PORT}, log in with
+  # OPENCLAW_GATEWAY_TOKEN.
+  openclaw:
+    image: ghcr.io/openclaw/openclaw:2026.11.3
+    container_name: soofi-openclaw
+    profiles: ["openclaw"]
+    # The image's user is node (1000); run as the host user instead so state
+    # and workspace files stay yours. HOME moves to the mounted directory,
+    # since /home/node is not writable for another uid.
+    user: "${OPENCLAW_UID}:${OPENCLAW_GID}"
+    # tini as in the image; start.sh seeds the config, then runs the image's
+    # own start (doctor --fix, gateway).
+    entrypoint: ["tini", "-s", "--", "sh", "/soofi/start.sh"]
+    command: []
+    ports:
+      # Localhost only, like opencode: this agent runs shell commands in the
+      # workspace. The gateway token is its only auth.
+      - "127.0.0.1:${OPENCLAW_PORT}:18789"
+    volumes:
+      - ./openclaw/openclaw.json:/soofi/openclaw.json:ro
+      - ./openclaw/start.sh:/soofi/start.sh:ro
+      # Also OpenClaw's workspace (openclaw.json: /home/openclaw/workspace).
+      # Like every agent's, under its own directory. Never share it with a
+      # coding agent: OpenClaw keeps its persona files (AGENTS.md, SOUL.md,
+      # ...) and a git repo there, and opencode and Pi would read that
+      # AGENTS.md as project instructions.
+      - ./openclaw:/home/openclaw
+    environment:
+      - HOME=/home/openclaw
+      - OPENCLAW_STATE_DIR=/home/openclaw/.openclaw
+      - OPENCLAW_CONFIG_PATH=/home/openclaw/.openclaw/openclaw.json
+      - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN}
+    restart: unless-stopped
+    networks:
+      - soofi-net

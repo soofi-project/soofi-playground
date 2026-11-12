@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p04" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Werkzeugwechsel_Presse" name="Werkzeugwechsel Presse HP-3" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Werkzeugwechsel angefordert" />
+    <bpmn:serviceTask id="Task_Bereitstellen" name="Neues Werkzeug aus Werkzeuglager bereitstellen" camunda:type="external" camunda:topic="intralogistik.transport">
+      <bpmn:documentation>Eingaben: werkzeugNr, ziel = "HP-3".</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Ausbau" name="Altes Werkzeug lösen und ausbauen" />
+    <bpmn:userTask id="Task_Freischalten" name="Presse freischalten und gegen Wiedereinschalten sichern (LOTO)" />
+    <bpmn:userTask id="Task_Einbau" name="Neues Werkzeug einbauen und spannen" />
+    <bpmn:userTask id="Task_Freigabe" name="Schutzeinrichtungen schließen und Sperre aufheben" />
+    <bpmn:serviceTask id="Task_Probelauf" name="Probelauf mit Erstteilprüfung" camunda:type="external" camunda:topic="maschine.probelauf">
+      <bpmn:documentation>Eingaben: werkzeugNr, programmNr. Setzt: erstteilOk (Boolean).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Erstteil" name="Erstteil i.O.?" default="Flow_ErstteilNio" />
+    <bpmn:serviceTask id="Task_Produktion" name="Produktion freigeben" camunda:type="external" camunda:topic="mes.auftrag_freigeben" />
+    <bpmn:endEvent id="EndEvent_Produktion" name="Presse produziert" />
+    <bpmn:serviceTask id="Task_Instandhaltung" name="Instandhaltung benachrichtigen" camunda:type="external" camunda:topic="cmms.meldung_anlegen" />
+    <bpmn:endEvent id="EndEvent_Stoerung" name="Störung gemeldet" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Bereitstellen" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Bereitstellen" targetRef="Task_Ausbau" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Ausbau" targetRef="Task_Freischalten" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Freischalten" targetRef="Task_Einbau" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Einbau" targetRef="Task_Freigabe" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Freigabe" targetRef="Task_Probelauf" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_Probelauf" targetRef="Gateway_Erstteil" />
+    <bpmn:sequenceFlow id="Flow_ErstteilIo" name="i.O." sourceRef="Gateway_Erstteil" targetRef="Task_Produktion">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${erstteilOk}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_ErstteilNio" name="n.i.O." sourceRef="Gateway_Erstteil" targetRef="Task_Instandhaltung" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_Produktion" targetRef="EndEvent_Produktion" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_Instandhaltung" targetRef="EndEvent_Stoerung" />
+  </bpmn:process>
+</bpmn:definitions>

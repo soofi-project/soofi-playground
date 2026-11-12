@@ -1,0 +1,106 @@
+{
+  "plant": {
+    "name": "Werk Talheim, Halle 2 (synthetic)",
+    "description": "Kleinserienmontage für Industrieelektronik. Alle Bauteile liegen im Lager LAG und werden von mobilen Robotern (AMR) zu den Montagezellen gefahren. Nach der Montage übergibt ein Förderband das fertige Produkt automatisch an Prüfstand, Laserstation und Verpackung; dafür ist kein AMR-Transport nötig. Was keine Fähigkeit im Katalog abdeckt, erledigt ein Mitarbeiter am Handarbeitsplatz HA.",
+    "stations": {
+      "LAG": "Hochregallager, Bestand aller Bauteile",
+      "M1": "Montagezelle 1, Sechsachsroboter mit Schrauber",
+      "M2": "Montagezelle 2, Sechsachsroboter mit Schrauber",
+      "HA": "Handarbeitsplatz für Nacharbeit und Sonderaufgaben (Mitarbeiter)",
+      "PS": "Prüfstand, Funktionsprüfung mit produktspezifischem Prüfprogramm",
+      "LS": "Laserstation, Beschriftung von Gehäusen",
+      "WA": "Warenausgang, Verpackung und Versand"
+    }
+  },
+  "catalog": {
+    "lager_bestand_pruefen": {
+      "description": "Fragt im Lagerverwaltungssystem ab, wie viele Stück eines Bauteils im Lager LAG verfügbar sind. Ergebnis in der Variable bestand (ganze Zahl).",
+      "inputs": {
+        "material": {"required": true, "material": true, "description": "Bauteilname genau wie in der Stückliste"}
+      },
+      "outputs": ["bestand"]
+    },
+    "material_bestellen": {
+      "description": "Löst beim Lieferanten eine Nachbestellung für ein Bauteil aus. Die Ware ist damit noch nicht im Lager; ihr Eingang muss ein Mitarbeiter bestätigen.",
+      "inputs": {
+        "material": {"required": true, "material": true, "description": "Bauteilname genau wie in der Stückliste"},
+        "menge": {"required": true, "description": "Bestellmenge in Stück"}
+      },
+      "outputs": ["bestellnummer"]
+    },
+    "amr_transport": {
+      "description": "Ein mobiler Roboter holt Bauteile aus dem Lager LAG und bringt sie zu einer Station. Jedes Bauteil muss an der Montagezelle sein, bevor es dort montiert wird.",
+      "inputs": {
+        "material": {"required": true, "material": true, "description": "Bauteilname genau wie in der Stückliste"},
+        "menge": {"required": true, "description": "Anzahl Stück"},
+        "ziel": {"required": true, "values": ["M1", "M2", "HA"], "description": "Zielstation"}
+      },
+      "outputs": []
+    },
+    "roboter_montage": {
+      "description": "Der Roboter einer Montagezelle setzt ein Bauteil auf das Werkstück und verschraubt es. Ein Aufruf montiert ein Bauteil in der angegebenen Menge; die Montagereihenfolge der Stückliste ist einzuhalten.",
+      "inputs": {
+        "bauteil": {"required": true, "material": true, "description": "Bauteilname genau wie in der Stückliste"},
+        "menge": {"required": false, "description": "Anzahl Stück, Standard 1"},
+        "zelle": {"required": true, "values": ["M1", "M2"], "description": "Montagezelle"}
+      },
+      "outputs": []
+    },
+    "kamera_sichtpruefung": {
+      "description": "Kamerasystem in der Montagezelle prüft das montierte Werkstück auf Vollständigkeit und Lage der Bauteile. Ergebnis in sicht_ok (true/false).",
+      "inputs": {
+        "zelle": {"required": true, "values": ["M1", "M2"], "description": "Montagezelle"}
+      },
+      "outputs": ["sicht_ok"]
+    },
+    "pruefstand_funktionstest": {
+      "description": "Elektrische Funktionsprüfung des fertig montierten Produkts am Prüfstand PS. Ergebnis in pruef_ok (true/false), bei Fehler zusätzlich fehlercode.",
+      "inputs": {
+        "pruefprogramm": {"required": true, "description": "Prüfprogramm des Produkts laut Produktdaten"}
+      },
+      "outputs": ["pruef_ok", "fehlercode"]
+    },
+    "laser_beschriften": {
+      "description": "Beschriftet das Gehäuse an der Laserstation LS, z. B. mit Seriennummer oder Kundenlogo.",
+      "inputs": {
+        "text": {"required": true, "description": "Zu lasernder Text"}
+      },
+      "outputs": []
+    },
+    "verpacken": {
+      "description": "Verpackt fertige Produkte am Warenausgang WA in einen Karton. Ergebnis ist die Packstück-ID in packstueck_id.",
+      "inputs": {
+        "anzahl": {"required": true, "description": "Anzahl Produkte im Karton"}
+      },
+      "outputs": ["packstueck_id"]
+    },
+    "versand_buchen": {
+      "description": "Bucht den Versand eines Packstücks beim Spediteur und druckt den Lieferschein. Braucht die Packstück-ID aus verpacken.",
+      "inputs": {
+        "packstueck": {"required": true, "description": "Packstück-ID, als ${packstueck_id}"},
+        "kunde": {"required": false, "description": "Kundenname"}
+      },
+      "outputs": ["lieferschein_nr"]
+    }
+  },
+  "products": {
+    "SG-200": {
+      "name": "Sensorgehäuse SG-200",
+      "pruefprogramm": "FT-SG200",
+      "parts": {"Grundplatte": 1, "Leiterplatte": 1, "Gehäuse": 1, "Deckel": 1},
+      "precedence": [["Grundplatte", "Leiterplatte"], ["Leiterplatte", "Gehäuse"], ["Gehäuse", "Deckel"]]
+    },
+    "VB-40": {
+      "name": "Ventilblock VB-40",
+      "pruefprogramm": "DT-VB40",
+      "parts": {"Grundkörper": 1, "Dichtring": 2, "Ventileinsatz": 2, "Abdeckkappe": 1},
+      "precedence": [["Grundkörper", "Dichtring"], ["Dichtring", "Ventileinsatz"], ["Ventileinsatz", "Abdeckkappe"]]
+    },
+    "SB-7": {
+      "name": "Steuerbox SB-7",
+      "pruefprogramm": "FT-SB7",
+      "parts": {"Gehäuseunterteil": 1, "Netzteil": 1, "Steuerplatine": 1, "Gehäuseoberteil": 1},
+      "precedence": [["Gehäuseunterteil", "Netzteil"], ["Gehäuseunterteil", "Steuerplatine"], ["Netzteil", "Gehäuseoberteil"], ["Steuerplatine", "Gehäuseoberteil"]]
+    }
+  }
+}

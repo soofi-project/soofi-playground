@@ -1,0 +1,229 @@
+# Serving: the three GPU backends (vllm | cpp | ollama — one at a time), the
+# LiteLLM gateway and the Open WebUI chat frontend. Included from
+# docker-compose.yml with project_directory ".", so relative paths below are
+# relative to the repo root, not to docker/.
+
+# All three inference backends want the whole GPU, so they share one
+# reservation block. They sit behind mutually exclusive profiles — start one.
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu]
+
+services:
+  # --- vLLM: serves the published HF variants ------------------------------
+  vllm:
+    <<: *gpu
+    image: ${VLLM_IMAGE}
+    container_name: soofi-vllm
+    profiles: ["vllm"]
+    ports:
+      - "8000:8000"
+    volumes:
+      # Checkpoints pulled with `hf download` live in ./files.
+      - ./files:/models:ro
+      # Tool parser plugins (vllm/plugins: soofi_qwen3_coder), selected by
+      # .env's VLLM_TOOL_PARSER_PLUGIN / VLLM_TOOL_CALL_PARSER.
+      - ./vllm/plugins:/plugins:ro
+      # vLLM's output, also appended to logs/vllm/vllm.log (gitignored), so it
+      # outlives the container: `docker compose up` after a config change
+      # recreates it and `docker logs` starts empty (2026-11-09).
+      - ./logs/vllm:/logs
+    # The image's entrypoint is `vllm serve`; this one copies stdout/stderr
+    # into /logs and then execs it, so vLLM stays PID 1 and gets SIGTERM on
+    # `docker stop`. `docker logs` still shows everything. The file is never
+    # rotated (mostly one access-log line per request).
+    entrypoint:
+      - /bin/bash
+      - -c
+      - 'exec > >(tee -a /logs/vllm.log) 2>&1; exec vllm serve "$$@"'
+      - vllm
+    environment:
+      # For pulling straight from the Hub instead of a local directory.
+      - HF_TOKEN=${HF_API_KEY:-}
+      # Read only by the soofi_qwen3_coder parser plugin. See .env.
+      - SOOFI_MAP_TERMINUS=${SOOFI_MAP_TERMINUS:-0}
+      - SOOFI_MAP_REASONING=${SOOFI_MAP_REASONING:-0}
+      - SOOFI_LONE_FENCE=${SOOFI_LONE_FENCE:-0}
+      - SOOFI_RAW_MODELS=${VLLM_SERVED_MODEL_NAME}-raw
+    command:
+      - --model
+      - /models/${VLLM_MODEL}
+      - --served-model-name
+      # LiteLLM's entries address "soofi-s"; another name bypasses the gateway.
+      - ${VLLM_SERVED_MODEL_NAME}
+      # Second name for the same model: soofi_qwen3_coder parses its requests
+      # as plain qwen3_coder (SOOFI_RAW_MODELS below), so a parser A/B runs
+      # both conditions at once. LiteLLM: "Soofi-S (Agent Backend raw)".
+      - ${VLLM_SERVED_MODEL_NAME}-raw
+      # Soofi-S ships its own hybrid Mamba-2/MoE modeling code.
+      - --trust-remote-code
+      - --max-model-len
+      - "${MAX_MODEL_LEN}"
+      # auto = 16-bit KV cache. See .env / README "Precision and activations".
+      - --kv-cache-dtype
+      - "${VLLM_KV_CACHE_DTYPE}"
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - "${VLLM_TOOL_CALL_PARSER}"
+      # A tool parser plugin file (path in the container), registering the
+      # name given above. Empty = none: vLLM only imports values longer than
+      # 3 characters. See .env (VLLM_TOOL_PARSER_PLUGIN).
+      - --tool-parser-plugin
+      - "${VLLM_TOOL_PARSER_PLUGIN:-}"
+      - --reasoning-parser
+      - "${VLLM_REASONING_PARSER}"
+      # Prefix caching: vLLM leaves it OFF for this hybrid Mamba-2 model unless
+      # asked, so every agent turn re-prefilled its whole context. See .env.
+      - --${VLLM_PREFIX_CACHING}
+      # Replicas across GPUs (count: all above makes every card visible).
+      - --data-parallel-size
+      - "${VLLM_DP_SIZE}"
+      # Shards one replica across GPUs instead — for a checkpoint too big for
+      # one card. TP x DP must not exceed the GPU count.
+      - --tensor-parallel-size
+      - "${VLLM_TP_SIZE}"
+      # Share of EACH card vLLM may take. 0.9 = vLLM 0.26's own default.
+      - --gpu-memory-utilization
+      - "${VLLM_GPU_MEMORY_UTILIZATION}"
+      # Concurrent sequences per replica. 1024 = vLLM 0.26's own default on
+      # cards with >= 70 GiB (256 below that). See .env.
+      - --max-num-seqs
+      - "${VLLM_MAX_NUM_SEQS}"
+    # vLLM's workers talk over shared memory; the default 64 MB is too small.
+    ipc: host
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+  # --- Ollama: the easy GGUF path (profile "ollama") ------------------------
+  ollama:
+    <<: *gpu
+    image: ollama/ollama:latest
+    container_name: ollama
+    # Behind profile "ollama" (opt-in; .env.template defaults to vllm), so the vllm and cpp
+    # modes can start without it. Nothing may declare depends_on: ollama —
+    # that would re-activate this profile automatically.
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ./ollama:/root/.ollama       # Ollama's model DB (gitignored)
+      - ./files:/files:ro            # GGUFs + modelfiles (read-only)
+    environment:
+      # Token for `ollama pull hf.co/...`. Taken from the shell at `up` time:
+      #   set -a; . ~/.env.secrets; set +a
+      - HF_TOKEN=${HF_API_KEY:-}
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+  # --- llama.cpp: the faithful-chat-template GGUF path ---------------------
+  # Runs the GGUF's embedded Jinja template directly (--jinja), which Ollama's
+  # Go templates cannot reproduce: enable_thinking, reasoning separation and
+  # the tool-calling format. Reasoning is split into message.reasoning_content.
+  llama-cpp:
+    <<: *gpu
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: soofi-llama-cpp
+    profiles: ["cpp"]
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./files:/files:ro
+    command:
+      - -m
+      - /files/${GGUF_FILE}
+      - -a
+      - soofi-s
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -ngl
+      - "${LLAMACPP_NGL}"
+      - -c
+      - "${MAX_MODEL_LEN}"
+      - --jinja
+      - --reasoning-format
+      - deepseek
+      # Prometheus /metrics, read by the use-case web UI's live strip.
+      - --metrics
+      # f16 = 16-bit KV cache. See .env / README "Precision and activations".
+      - -ctk
+      - "${LLAMACPP_CACHE_TYPE}"
+      - -ctv
+      - "${LLAMACPP_CACHE_TYPE}"
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+  # --- OpenAI-compatible gateway in front of vLLM / llama.cpp / Hermes -----
+  # Open WebUI points at this one endpoint only; whichever backend's profile
+  # is not actually running just errors on request. Not needed for the
+  # Ollama path. Also in the "agent" profile now: Hermes' own API is proxied
+  # through here too (litellm/config.yaml's hermes-agent entry), so Open
+  # WebUI never talks to hermes:8642 directly.
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: litellm
+    profiles: ["vllm", "cpp", "litellm", "agent"]
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+      # Callback named in config.yaml (litellm_settings.callbacks) + its test.
+      - ./litellm/soofi_retry.py:/app/soofi_retry.py:ro
+      - ./litellm/test_soofi_retry.py:/app/test_soofi_retry.py:ro
+    environment:
+      # For litellm/config.yaml's hermes-agent entry (api_key: os.environ/...).
+      # Same default as the hermes service itself in this file.
+      - HERMES_API_KEY=${HERMES_API_KEY}
+      # soofi_retry: retries of an empty agent reply (0 = off), and the model
+      # groups it applies to. See litellm/soofi_retry.py and .env.
+      - SOOFI_RETRY_EMPTY=${SOOFI_RETRY_EMPTY:-2}
+      - SOOFI_RETRY_EMPTY_MODELS=${SOOFI_RETRY_EMPTY_MODELS:-Soofi-S (Agent Backend),Soofi-S (vLLM)}
+    command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+  # --- Chat frontend (always on) -------------------------------------------
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    ports:
+      - "3000:8080"
+    volumes:
+      - open-webui-data:/app/backend/data
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - WEBUI_AUTH=false            # local use only
+      - ENABLE_RAG_WEB_SEARCH=false
+      - ENABLE_MCP_SERVERS=true
+      # vLLM / llama.cpp / Hermes all reach the WebUI through this one
+      # LiteLLM gateway (litellm/config.yaml lists all three as separate
+      # models — Soofi-S (vLLM), Soofi-S (Llama.cpp), Soofi-S (Hermes Agent) —
+      # plus a fourth, Soofi-S (Agent Backend), that exists only for Hermes'
+      # own outbound requests and also ends up in this picker as a side
+      # effect of LiteLLM exposing everything in model_list via /v1/models;
+      # picking it directly in the UI works the same as Soofi-S (vLLM), it is
+      # just not meant for humans). Deliberately a single
+      # connection, not one per backend: whichever profile is not running,
+      # its model just errors in the picker instead of Open WebUI needing to
+      # know about each backend's own address. When none of vllm/cpp/agent
+      # are running, Open WebUI falls back to Ollama.
+      - OPENAI_API_BASE_URL=http://litellm:4000/v1
+      - OPENAI_API_KEY=sk-local
+    # No depends_on: it would force-activate the ollama profile in vllm/cpp
+    # mode. Open WebUI connects at runtime and waits if a backend is down.
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+volumes:
+  open-webui-data:

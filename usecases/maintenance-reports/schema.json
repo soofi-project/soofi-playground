@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asset_id", "asset_description", "symptom", "suspected_cause",
+               "actions_taken", "downtime_min", "category", "severity",
+               "followup_required", "followup", "spare_parts"],
+  "properties": {
+    "asset_id":          {"type": "string"},
+    "asset_description": {"type": "string"},
+    "symptom":           {"type": "string"},
+    "suspected_cause":   {"type": ["string", "null"]},
+    "actions_taken":     {"type": "array", "items": {"type": "string"}},
+    "downtime_min":      {"type": ["integer", "null"]},
+    "category": {
+      "type": "string",
+      "enum": ["hydraulic", "pneumatic", "electrical", "mechanical",
+               "lubrication_coolant", "sensor", "control", "tooling",
+               "safety", "other"]
+    },
+    "severity":          {"type": "string", "enum": ["low", "medium", "high"]},
+    "followup_required": {"type": "boolean"},
+    "followup":          {"type": ["string", "null"]},
+    "spare_parts":       {"type": "array", "items": {"type": "string"}}
+  }
+}

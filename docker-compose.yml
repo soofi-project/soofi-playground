@@ -1,0 +1,18 @@
+# soofi-playground — Compose entry point. The services live in docker/, one
+# file per area; settings come from .env (cp .env.template .env).
+#   docker/serving.yml     vllm | llama-cpp | ollama, litellm, open-webui
+#   docker/monitoring.yml  prometheus, dcgm-exporter, gpu-procs, grafana
+#   docker/agents.yml      hermes, opencode, pi, openclaw
+# project_directory "." keeps relative paths (./files, ./hermes, ...) relative
+# to the repo root. A host-local docker-compose.override.yml still applies.
+include:
+  - path: docker/serving.yml
+    project_directory: .
+  - path: docker/monitoring.yml
+    project_directory: .
+  - path: docker/agents.yml
+    project_directory: .
+
+networks:
+  soofi-net:
+    driver: bridge

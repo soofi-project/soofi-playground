@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p10" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Wareneingang_Gefahrstoff" name="Wareneingang Gefahrstoffe" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Gefahrstofflieferung angekommen" />
+    <bpmn:serviceTask id="Task_Erfassen" name="Lieferung erfassen und Sicherheitsdatenblatt zuordnen" camunda:type="external" camunda:topic="erp.wareneingang_buchen">
+      <bpmn:documentation>Eingaben: bestellNr. Setzt: lagerklasse.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Sichtpruefung" name="Gebinde auf Beschädigung und Kennzeichnung prüfen">
+      <bpmn:documentation>Formular setzt: gebindeOk (Boolean).</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Gebinde" name="Gebinde in Ordnung?" />
+    <bpmn:serviceTask id="Task_Einlagern" name="In Gefahrstofflager einlagern (Lagerklasse beachten)" camunda:type="external" camunda:topic="lager.einlagern">
+      <bpmn:documentation>Eingaben: lagerklasse.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="EndEvent_1" name="Gefahrstoff eingelagert" />
+    <bpmn:userTask id="Task_Quarantaene" name="Gebinde in Auffangwanne stellen (Quarantäne)" />
+    <bpmn:serviceTask id="Task_Lieferant" name="Lieferant informieren" camunda:type="external" camunda:topic="erp.reklamation" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Erfassen" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Erfassen" targetRef="Task_Sichtpruefung" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Sichtpruefung" targetRef="Gateway_Gebinde" />
+    <bpmn:sequenceFlow id="Flow_GebindeOk" name="ja" sourceRef="Gateway_Gebinde" targetRef="Task_Einlagern">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${gebindeOk}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_GebindeNok" name="nein" sourceRef="Gateway_Gebinde" targetRef="Task_Quarantaene" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Einlagern" targetRef="EndEvent_1" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Quarantaene" targetRef="Task_Lieferant" />
+  </bpmn:process>
+</bpmn:definitions>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p05" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Stoerungsbehebung_Linie" name="Störungsbehebung an der Montagelinie" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Maschinenstörung gemeldet" />
+    <bpmn:userTask id="Task_Diagnose" name="Störung vor Ort diagnostizieren">
+      <bpmn:documentation>Instandhalter wählt im Formular die Fehlerart. Formular setzt: fehlerart ("mechanisch" | "elektrisch" | "unbekannt").</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Freischalten" name="Anlage freischalten und gegen Wiedereinschalten sichern (LOTO)" />
+    <bpmn:exclusiveGateway id="Gateway_Art" name="Art der Störung?" default="Flow_Unbekannt" />
+    <bpmn:userTask id="Task_Mechanik" name="Mechanische Instandsetzung" />
+    <bpmn:userTask id="Task_Elektrik" name="Elektrische Instandsetzung durch Elektrofachkraft" />
+    <bpmn:serviceTask id="Task_Hersteller" name="Herstellerservice beauftragen" camunda:type="external" camunda:topic="einkauf.serviceauftrag">
+      <bpmn:documentation>Eingaben: anlageNr, fehlerbeschreibung.</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:parallelGateway id="Gateway_Join" />
+    <bpmn:userTask id="Task_Wiederanlauf" name="Sperre aufheben, Wiederanlauf und Funktionsprüfung" />
+    <bpmn:serviceTask id="Task_Dokumentieren" name="Störung im Instandhaltungssystem dokumentieren" camunda:type="external" camunda:topic="cmms.auftrag_abschliessen" />
+    <bpmn:endEvent id="EndEvent_1" name="Anlage läuft wieder" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Diagnose" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Diagnose" targetRef="Task_Freischalten" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Freischalten" targetRef="Gateway_Art" />
+    <bpmn:sequenceFlow id="Flow_Mechanisch" name="mechanisch" sourceRef="Gateway_Art" targetRef="Task_Mechanik">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${stoerungsart == 'mechanisch'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Elektrisch" name="elektrisch" sourceRef="Gateway_Art" targetRef="Task_Elektrik">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${stoerungsart == 'elektrisch'}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Unbekannt" name="unbekannt" sourceRef="Gateway_Art" targetRef="Task_Hersteller" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_Mechanik" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Elektrik" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Hersteller" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Gateway_Join" targetRef="Task_Wiederanlauf" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_Wiederanlauf" targetRef="Task_Dokumentieren" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_Dokumentieren" targetRef="EndEvent_1" />
+  </bpmn:process>
+</bpmn:definitions>

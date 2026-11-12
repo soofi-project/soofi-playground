@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_p02" targetNamespace="http://soofi.example/bpmn" exporter="Camunda Modeler" exporterVersion="5.28.0">
+  <bpmn:process id="Montage_Funktionstest" name="Montage Getriebebaugruppe mit Funktionstest" isExecutable="true">
+    <bpmn:startEvent id="StartEvent_1" name="Montageauftrag freigegeben" />
+    <bpmn:serviceTask id="Task_Material" name="Material an Montagelinie 2 transportieren" camunda:type="external" camunda:topic="intralogistik.transport">
+      <bpmn:documentation>Eingaben: auftragsNr, stueckliste, ziel = "ML2". FTS bringt den Materialwagen an die Linie. Setzt: materialBereit (Boolean).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Montage" name="Getriebebaugruppe montieren" />
+    <bpmn:exclusiveGateway id="Gateway_TestJoin" />
+    <bpmn:serviceTask id="Task_Funktionstest" name="Funktionstest am Prüfstand" camunda:type="external" camunda:topic="pruefstand.funktionstest">
+      <bpmn:documentation>Eingaben: seriennummer. Prüft Drehmoment, Geräusch und Dichtheit. Setzt: testOk (Boolean), fehlerbild (Text).</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Test" name="Funktionstest bestanden?" default="Flow_TestNein" />
+    <bpmn:serviceTask id="Task_Typenschild" name="Typenschild drucken und anbringen" camunda:type="external" camunda:topic="etikett.drucken" />
+    <bpmn:serviceTask id="Task_Fertigwaren" name="An Fertigwarenlager übergeben" camunda:type="external" camunda:topic="intralogistik.transport">
+      <bpmn:documentation>Eingaben: seriennummer, ziel = "FWL".</bpmn:documentation>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="EndEvent_Fertig" name="Baugruppe fertig" />
+    <bpmn:userTask id="Task_Analyse" name="Fehlerbild analysieren">
+      <bpmn:documentation>Werker bewertet das fehlerbild. Formular setzt: nacharbeitMoeglich (Boolean).</bpmn:documentation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Nacharbeit" name="Nacharbeit möglich?" default="Flow_NacharbeitNein" />
+    <bpmn:userTask id="Task_Nacharbeit" name="Nacharbeit durchführen" />
+    <bpmn:serviceTask id="Task_Ausschuss" name="Baugruppe als Ausschuss buchen" camunda:type="external" camunda:topic="mes.ausschuss_buchen" />
+    <bpmn:endEvent id="EndEvent_Ausschuss" name="Ausschuss" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Task_Material" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Material" targetRef="Task_Montage" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Montage" targetRef="Gateway_TestJoin" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Gateway_TestJoin" targetRef="Task_Funktionstest" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_Funktionstest" targetRef="Gateway_Test" />
+    <bpmn:sequenceFlow id="Flow_TestJa" name="ja" sourceRef="Gateway_Test" targetRef="Task_Typenschild">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${testOk}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_Typenschild" targetRef="Task_Fertigwaren" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_Fertigwaren" targetRef="EndEvent_Fertig" />
+    <bpmn:sequenceFlow id="Flow_TestNein" name="nein" sourceRef="Gateway_Test" targetRef="Task_Analyse" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Task_Analyse" targetRef="Gateway_Nacharbeit" />
+    <bpmn:sequenceFlow id="Flow_NacharbeitJa" name="ja" sourceRef="Gateway_Nacharbeit" targetRef="Task_Nacharbeit">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${nacharbeitMoeglich}</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_Retest" name="erneut prüfen" sourceRef="Task_Nacharbeit" targetRef="Gateway_TestJoin" />
+    <bpmn:sequenceFlow id="Flow_NacharbeitNein" name="nein" sourceRef="Gateway_Nacharbeit" targetRef="Task_Ausschuss" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_Ausschuss" targetRef="EndEvent_Ausschuss" />
+  </bpmn:process>
+</bpmn:definitions>

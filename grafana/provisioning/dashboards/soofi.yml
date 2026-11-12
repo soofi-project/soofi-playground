@@ -1,0 +1,11 @@
+# Loads every dashboard JSON in grafana/dashboards (mounted read-only).
+# Edits made in the UI cannot be saved over them; export the JSON and
+# replace the file instead.
+apiVersion: 1
+providers:
+  - name: soofi
+    folder: Soofi
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

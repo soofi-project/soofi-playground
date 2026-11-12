@@ -1,0 +1,128 @@
+# Monitoring (profile "monitoring", opt-in, any backend): Prometheus, the two
+# GPU exporters and Grafana. Included from docker-compose.yml with
+# project_directory ".", so relative paths are relative to the repo root.
+
+services:
+  # --- Monitoring (profile "monitoring", opt-in, any backend) ---------------
+  # prometheus + dcgm-exporter + gpu-procs + grafana. Add "monitoring" to
+  # COMPOSE_PROFILES, e.g. vllm,litellm,monitoring or cpp,litellm,monitoring;
+  # a backend that is not running is just a target marked down. None of the
+  # four has depends_on, and nothing depends on them.
+  #
+  # Prometheus: vLLM's and llama.cpp's /metrics over time. vLLM's /metrics are counters and gauges of the moment (tokens generated
+  # and prefilled, prefix-cache hits, running/waiting requests, KV-cache
+  # usage); with --data-parallel-size > 1 vLLM 0.26 logs no throughput lines
+  # either, so without this there is no history of the load. Scrapes every
+  # 15 s into the prometheus-data volume, kept 90 days. UI and queries on
+  # http://localhost:9090, e.g. sum(rate(vllm:generation_tokens_total[1m])).
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: prometheus
+    profiles: ["monitoring"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=90d
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+  # --- GPU metrics for Prometheus/Grafana ----------------------------------
+  # Both exporters only READ the GPUs. A device reservation in Compose is not
+  # exclusive, so they run next to whichever backend holds the cards. No host
+  # ports: only prometheus scrapes them, over soofi-net.
+  #
+  # dcgm-exporter: utilization, VRAM, power, temperature, clocks, energy,
+  # throttling, errors and the profiling counters (SM/tensor/DRAM activity)
+  # per GPU; the field list is prometheus/dcgm-counters.csv. Checked 2026-11-11 on
+  # RTX PRO 6000 Blackwell GPUs.
+  dcgm-exporter:
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:4.4.1-4.5.2-ubuntu22.04
+    container_name: soofi-dcgm-exporter
+    # The exporter labels every series Hostname=<its hostname>. Left at the
+    # default (the container id), each recreate started a second series per
+    # GPU. DCGM_EXPORTER_NO_HOSTNAME=true / --no-hostname did not drop the
+    # label in 4.4.1-4.5.2 (checked 2026-11-11), so the name is pinned.
+    hostname: soofi-dcgm-exporter
+    profiles: ["monitoring"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # SYS_ADMIN: the profiling (DCP) counters need it.
+    cap_add:
+      - SYS_ADMIN
+    volumes:
+      - ./prometheus/dcgm-counters.csv:/etc/dcgm-exporter/soofi-counters.csv:ro
+    environment:
+      - DCGM_EXPORTER_COLLECTORS=/etc/dcgm-exporter/soofi-counters.csv
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+  # gpu-procs: which processes use which GPU, their user, container and
+  # Compose project (prometheus/gpu_procs.py, stdlib Python). DCGM does not
+  # report processes. pid: host so nvidia-smi and /proc see host PIDs; the
+  # host's /etc/passwd turns uids into names; the Docker socket (read-only
+  # mount, the script only GETs /containers/<id>/json) turns cgroup ids into
+  # container names. Note that the socket gives root-equivalent access to
+  # whatever can talk to it, read-only mount or not.
+  gpu-procs:
+    image: python:3.12-slim
+    container_name: soofi-gpu-procs
+    profiles: ["monitoring"]
+    pid: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, utility]
+    volumes:
+      - ./prometheus/gpu_procs.py:/gpu_procs.py:ro
+      - /etc/passwd:/host/etc/passwd:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: ["python", "-u", "/gpu_procs.py"]
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+  # --- Grafana: dashboards on top of Prometheus ----------------------------
+  # Datasource and the "Soofi-S: GPUs and vLLM" dashboard are provisioned from
+  # grafana/ (tracked). Dashboards made in the UI live in the grafana-data
+  # volume. http://localhost:3001 (3000 is Open WebUI); anonymous viewers
+  # may look, editing needs admin / GRAFANA_ADMIN_PASSWORD from .env.
+  grafana:
+    image: grafana/grafana:12.2.0
+    container_name: soofi-grafana
+    profiles: ["monitoring"]
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      - GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/gpus.json
+    restart: unless-stopped
+    networks:
+      - soofi-net
+
+volumes:
+  prometheus-data:
+  grafana-data:

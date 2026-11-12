@@ -1,0 +1,10 @@
+{
+  "providers": {
+    "soofi": {
+      "baseUrl": "http://litellm:4000/v1",
+      "apiKey": "sk-local",
+      "api": "openai-completions",
+      "models": [{ "id": "Soofi-S (Agent Backend)" }]
+    }
+  }
+}
