@@ -46,6 +46,10 @@ services:
       # docker run commands elsewhere in this repo (see AGENTS.md).
       - HERMES_UID=${HERMES_UID}
       - HERMES_GID=${HERMES_GID}
+      # The image allows write_file/patch only under /opt/data (its own
+      # state); without /workspace the agent's file edits are refused and it
+      # falls back to writing into ./hermes. os.pathsep-separated list.
+      - HERMES_WRITE_SAFE_ROOT=/opt/data:/workspace
     # No depends_on: same reasoning as open-webui below — it would
     # force-activate whichever profile owns the dependency. litellm just has
     # to already be up for the agent to get real answers instead of errors.

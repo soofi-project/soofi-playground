@@ -9,9 +9,9 @@
 # api_base uses the internal container port, not the mapped host port
 # (8000 / 8081 / 8642 on the host).
 model_list:
-  # vLLM serving one of the published variants (FP16 / FP8).
+  # vLLM serving the published Soofi-S (or a comparison checkpoint).
   # Which one is decided by VLLM_MODEL in .env; the served name is fixed to
-  # soofi-s so this routing does not have to change with the variant.
+  # soofi-s so this routing does not have to change with the checkpoint.
   - model_name: Soofi-S (vLLM)
     litellm_params:
       model: openai/soofi-s
@@ -71,6 +71,25 @@ model_list:
       api_key: sk-local
     model_info:
       health_check_max_tokens: 1
+  # Third deployment: a server on the HOST, outside Docker — oMLX or
+  # mlx_lm.server on a Mac, where Docker has no GPU (README "Agents on a
+  # Mac"). URL, model id and key come from .env (HOST_LLM_*), since oMLX
+  # names a model after its directory and may require an API key. Where
+  # nothing listens there (any Linux box running vllm/cpp), the health check
+  # drops it like the idle backend above.
+  - model_name: Soofi-S (Agent Backend)
+    litellm_params:
+      model: os.environ/HOST_LLM_MODEL
+      api_base: os.environ/HOST_LLM_BASE_URL
+      api_key: os.environ/HOST_LLM_API_KEY
+    model_info:
+      health_check_max_tokens: 1
+  # The same host server for Open WebUI's picker.
+  - model_name: Soofi-S (Host)
+    litellm_params:
+      model: os.environ/HOST_LLM_MODEL
+      api_base: os.environ/HOST_LLM_BASE_URL
+      api_key: os.environ/HOST_LLM_API_KEY
   # The same vLLM model under its raw name (docker/serving.yml): parsed as
   # plain qwen3_coder, without soofi_qwen3_coder's conversions. For A/B
   # measurements of the parser, both conditions on one engine

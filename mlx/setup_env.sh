@@ -114,10 +114,10 @@ cat <<EOF
 >> Done. Use it either way:
 
    source "$VENV/bin/activate"
-   SRC=files/Soofi-S-FP16 mlx/mlx_convert.sh
+   SRC=files/Soofi-S mlx/mlx_convert.sh
 
    # or, without activating:
-   PATH="$VENV/bin:\$PATH" SRC=files/Soofi-S-FP16 mlx/mlx_convert.sh
+   PATH="$VENV/bin:\$PATH" SRC=files/Soofi-S mlx/mlx_convert.sh
 
    # compare two builds (needs HF_TOKEN for the eval dataset):
    mlx_lm.perplexity --model /path/to/model-MLX-4bit --num-samples 1024 --seed 123

@@ -1,6 +1,6 @@
 # Soofi-S for Ollama, built from the locally quantized GGUF.
 #
-#   hf download Soofi-Project/Soofi-S-FP16 --local-dir files/Soofi-S-FP16
+#   hf download Soofi-Project-Beta/Soofi-S --local-dir files/Soofi-S
 #   ... gguf/convert_quantize.sh ...    # -> files/soofi-s-Q5_K_M.gguf
 #   docker compose exec ollama ollama create soofi-s -f /files/soofi-s.modelfile
 #

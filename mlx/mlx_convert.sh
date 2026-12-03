@@ -51,14 +51,14 @@ set -euo pipefail
 #            the OCP microscaling 4-bit format.
 #
 # Serving happens straight from the output directory — nothing is uploaded:
-#   oMLX (https://omlx.ai) pointed at <OUT>/Soofi-S-FP16-MLX-6bit-MIX, or
-#   mlx_lm.generate --model <OUT>/Soofi-S-FP16-MLX-6bit-MIX --prompt ...
+#   oMLX (https://omlx.ai) pointed at <OUT>/Soofi-S-MLX-6bit-MIX, or
+#   mlx_lm.generate --model <OUT>/Soofi-S-MLX-6bit-MIX --prompt ...
 # Quantize the KV cache too with --kv-bits 8; see the README.
 #
 # Usage:
-#   SRC=files/Soofi-S-FP16 mlx/mlx_convert.sh                  # -> ...-MLX-6bit-MIX
-#   SRC=files/Soofi-S-FP16 QUANTS=4bit mlx/mlx_convert.sh      # -> ...-MLX-4bit-MIX
-#   SRC=files/Soofi-S-FP16 QUANTS="4bit 6bit 8bit" METHOD=affine mlx/mlx_convert.sh
+#   SRC=files/Soofi-S mlx/mlx_convert.sh                  # -> ...-MLX-6bit-MIX
+#   SRC=files/Soofi-S QUANTS=4bit mlx/mlx_convert.sh      # -> ...-MLX-4bit-MIX
+#   SRC=files/Soofi-S QUANTS="4bit 6bit 8bit" METHOD=affine mlx/mlx_convert.sh
 # ---------------------------------------------------------------------------
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

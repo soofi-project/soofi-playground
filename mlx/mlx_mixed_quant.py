@@ -46,8 +46,8 @@ Env vars:
                 before spending an hour on a 30B conversion.
 
 Usage (on an Apple Silicon host, needs `pip install -U mlx-lm`):
-  SRC=files/Soofi-S-FP16 LIST_MODULES=1 python3 mlx/mlx_mixed_quant.py
-  SRC=files/Soofi-S-FP16 BITS=4 python3 mlx/mlx_mixed_quant.py
+  SRC=files/Soofi-S LIST_MODULES=1 python3 mlx/mlx_mixed_quant.py
+  SRC=files/Soofi-S BITS=4 python3 mlx/mlx_mixed_quant.py
 """
 import os
 import re

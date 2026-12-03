@@ -7,8 +7,8 @@ Guidance for coding agents working in this repository.
 A **user-facing serving repo** for the Soofi-S model (Nemotron-H-style hybrid
 Mamba-2/MoE, 30B total / 3.5B active). It answers two questions:
 
-1. Pull a published variant from the HF Hub and serve it with **vLLM**.
-2. Pull `Soofi-S-FP16`, build a **GGUF** or **MLX** quantization locally, and
+1. Pull the published `Soofi-S` from the HF Hub and serve it with **vLLM**.
+2. Pull `Soofi-S`, build a **GGUF** or **MLX** quantization locally, and
    serve it with **Ollama**, **llama.cpp** or **oMLX**.
 
 On top of that it runs agents against the model (Hermes Agent, opencode, Pi,
@@ -197,8 +197,27 @@ mlx/                 setup_env.sh + mlx_convert.sh + mlx_mixed_quant.py +
 
 ### Precision and quantization
 
-- **Activations are 16-bit everywhere, and that is the point.** Both
-  published variants quantize weights only. llama.cpp and mlx-lm have no
+- **vLLM serves FP8 by default since 2026-12-02; the GGUF/MLX builds keep
+  activations at 16 bit.** `VLLM_QUANTIZATION=fp8_per_channel` converts the
+  fp16 weights at load time and quantizes *activations* too (W8A8, per
+  channel / per token). Measured against 16 bit on the same vLLM 0.34, DP=2:
+  weights 16.9 vs 31.6 GiB per card, decode 237 vs 167 tok/s (1 session)
+  and 4,940 vs 3,030-3,230 (64), perplexity +1.7 % German / +1.2 % English
+  (paired per token; 16-bit rerun noise ±0.1 %), use cases 342 vs 346 of
+  370 (noise). `fp8_per_tensor` crashes with DP > 1: its single activation
+  scale meets the all-gather of the DP MoE dispatch, which expects one per
+  token (`AssertionError: 1 != 1468` in `_all_gather_single`).
+  `--enable-expert-parallel` was slower in both (16 bit 156 tok/s, FP8 216;
+  64 sessions no better) — PCIe, no NVLink — so it stays off.
+  **One GPU** (2026-12-02, a 96 GB card capped by
+  `VLLM_GPU_MEMORY_UTILIZATION`, DP=1): FP8 at 0.47 (~48 GB) loads 30.53 GiB,
+  KV 12.65 GiB = 1.60 M tokens, 257 tok/s (1 session; faster than DP=2's
+  237, no all-gather) and 2,900 (64), perplexity as with DP=2 (de 3.592 vs
+  3.590, en 5.633 vs 5.636). 16 bit at 0.78 (~80 GB): 58.93 GiB, 1.79 M
+  tokens, 175 / 1,871 tok/s. At 48 GB `VLLM_MAX_NUM_SEQS=1024` refuses to
+  start ("exceeds available Mamba cache blocks (915)"); the template's 256
+  works.
+  llama.cpp and mlx-lm have no
   activation quantization at all. MLX's `METHOD=mixed` distributes bit widths
   across *weight matrices* only. The three switches (`VLLM_KV_CACHE_DTYPE`,
   `LLAMACPP_CACHE_TYPE`, mlx `--kv-bits`) quantize the **KV cache**. None of
@@ -256,17 +275,31 @@ mlx/                 setup_env.sh + mlx_convert.sh + mlx_mixed_quant.py +
 
 ### vLLM
 
-- **The vLLM image is pinned to v0.26.0.** v0.28.0 hangs indefinitely
-  capturing the `FULL` CUDA graph for this hybrid Mamba-2/MoE architecture on
-  Blackwell (sm_120); `-cc.cudagraph_mode=PIECEWISE` avoids it at an unmeasured
-  cost. Newer images are untested.
-- **Prefix caching is off by default in vLLM 0.26 for this hybrid model**;
-  `VLLM_PREFIX_CACHING` turns it on (Mamba state cached in mode `all`, which
-  vLLM calls experimental). It matters a lot for agents, which re-send
-  10-50k tokens of context per turn. `VLLM_DP_SIZE` runs one copy per GPU.
-- Model loading logs `Unexpected gate/up projection names: up_proj, .` for every
-  MoE layer: vLLM's fused gate/up projection is skipped for this checkpoint's
-  tensor naming — a performance matter, not a correctness one.
+- **The vLLM image is pinned to v0.34.0** (since 2026-12-02; was v0.26.0).
+  v0.28.0 hung indefinitely capturing the `FULL` CUDA graph for this hybrid
+  Mamba-2/MoE architecture on Blackwell (sm_120); v0.34.0 captures `FULL` and
+  `PIECEWISE` cleanly (46 s, 2x RTX PRO 6000) and runs ~5 % faster than
+  v0.26.0 at one and at 64 sessions. v0.34 moved the OpenAI protocol classes
+  (`vllm.entrypoints.generate.base.protocol`); `vllm/plugins/` imports either
+  location, so v0.26.0 still works with it. v0.34 sizes the KV cache after
+  warmup and defaults `gpu_memory_utilization` to 1.0, which `.env.template`
+  follows (untested at 1.0; the checks ran at 0.9). Lower it when another
+  process allocates on the GPU after vLLM has started, and for vLLM < 0.34,
+  where 1.0 leaves no room for CUDA graphs (0.9 was its default).
+- **Prefix caching is off by default in vLLM for this hybrid model**;
+  `VLLM_PREFIX_CACHING` turns it on (v0.34 caches the Mamba state in mode
+  `align`, v0.26 in `all`). It matters a lot for agents, which re-send
+  10-50k tokens of context per turn.
+- **`VLLM_DP_SIZE` is not one full copy per GPU.** For this MoE model vLLM
+  splits the experts across the data-parallel ranks (log: "Detected DP
+  deployment with no --enable-expert-parallel. Falling back to
+  AllGather+ReduceScatter"); attention and Mamba layers run on every rank.
+  At DP=2 a card held 31.6 GiB of the ~59 GiB bf16 weights. One GPU alone
+  needs all of it.
+- vLLM 0.26 logged `Unexpected gate/up projection names: up_proj, .` for every
+  MoE layer: its fused gate/up projection was skipped for this checkpoint's
+  tensor naming — a performance matter, not a correctness one. v0.34 no longer
+  logs it.
 - **`./files:/models:ro` blocks a nested bind mount.** Pointing vllm at a
   checkpoint outside the repo from `docker-compose.override.yml` fails with
   `create mountpoint ... read-only file system` unless the mount point already
@@ -438,6 +471,15 @@ mlx/                 setup_env.sh + mlx_convert.sh + mlx_mixed_quant.py +
   block Nsight Compute/Systems GPU metrics: stop the container (or `dcgmi
   profile --pause`) before profiling. vLLM's MFU metrics stay 0 unless vLLM
   runs with `--enable-mfu-metrics` (off here).
+- **Agents on a Mac** (README "Agents on a Mac"): LiteLLM's
+  `Soofi-S (Agent Backend)` has a third deployment for a server on the host
+  (`HOST_LLM_BASE_URL`, `HOST_LLM_MODEL` in `.env`; `extra_hosts:
+  host-gateway` for Linux Docker). The health check drops whichever
+  deployments are absent. Tested with oMLX on a Mac under Colima (all four
+  agents). oMLX may require an API key: `HOST_LLM_API_KEY`. Hermes' image
+  limits `write_file` to `HERMES_WRITE_SAFE_ROOT`; `docker/agents.yml` adds
+  `/workspace` to it. Colima publishes ports through an `ssh` process; a
+  second listener on the same port (an IDE's port forward) shadows it.
 - **The opencode chain can be exercised on a Mac, without a GPU**: point
   LiteLLM at a host-side oMLX or mlx-lm server. Under Colima,
   `host.docker.internal` resolves to the Mac — but only from `bash`; busybox
@@ -455,4 +497,4 @@ mlx/                 setup_env.sh + mlx_convert.sh + mlx_mixed_quant.py +
   because Ollama's Go templates cannot run the embedded Jinja one. Its factual
   claims and `num_ctx` should be confirmed against the release model card.
 - Untested: the KV-cache switches, MLX `QMODE` values other than `affine`,
-  vLLM images newer than v0.26.0.
+  vLLM images newer than v0.34.0.

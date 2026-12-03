@@ -90,8 +90,8 @@ python3 usecases/machine-data-agent/seed_db.py       # once
 python3 usecases/machine-data-agent/run.py -v
 
 # against an MLX build on a Mac, no stack at all
-.venv/bin/mlx_lm.server --model files/Soofi-S-FP16-MLX-6bit-MIX --port 10240 &
-export BASE_URL=http://localhost:10240/v1 MODEL=files/Soofi-S-FP16-MLX-6bit-MIX
+.venv/bin/mlx_lm.server --model files/Soofi-S-MLX-6bit-MIX --port 10240 &
+export BASE_URL=http://localhost:10240/v1 MODEL=files/Soofi-S-MLX-6bit-MIX
 ```
 
 The shared client is [`llm.py`](llm.py). Its header documents the env vars

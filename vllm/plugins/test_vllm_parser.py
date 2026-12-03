@@ -1,6 +1,6 @@
 """Checks soofi_qwen3_coder inside the vLLM image, without a GPU or server.
 
-  vllm/plugins/test_vllm_parser.sh     (runs this file in vllm/vllm-openai:v0.26.0)
+  vllm/plugins/test_vllm_parser.sh     (runs this file in vllm/vllm-openai:v0.34.0)
 
 Builds the parser the way `vllm serve --tool-parser-plugin ... --tool-call-parser
 soofi_qwen3_coder --reasoning-parser nemotron_v3` does (ParserManager.get_parser)

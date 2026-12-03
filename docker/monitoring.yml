@@ -11,7 +11,7 @@ services:
   #
   # Prometheus: vLLM's and llama.cpp's /metrics over time. vLLM's /metrics are counters and gauges of the moment (tokens generated
   # and prefilled, prefix-cache hits, running/waiting requests, KV-cache
-  # usage); with --data-parallel-size > 1 vLLM 0.26 logs no throughput lines
+  # usage); with --data-parallel-size > 1 vLLM (0.26, 0.34) logs no throughput lines
   # either, so without this there is no history of the load. Scrapes every
   # 15 s into the prometheus-data volume, kept 90 days. UI and queries on
   # http://localhost:9090, e.g. sum(rate(vllm:generation_tokens_total[1m])).

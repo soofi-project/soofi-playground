@@ -66,8 +66,8 @@ set -euo pipefail
 #
 # Usage:
 #   mlx/setup_env.sh && source .venv/bin/activate
-#   SRC=files/Soofi-S-FP16 mlx/perplexity_compare.sh
-#   SRC=files/Soofi-S-FP16 QUANTS="4bit 4bit-MIX" mlx/perplexity_compare.sh
+#   SRC=files/Soofi-S mlx/perplexity_compare.sh
+#   SRC=files/Soofi-S QUANTS="4bit 4bit-MIX" mlx/perplexity_compare.sh
 # ---------------------------------------------------------------------------
 
 SRC="${SRC:-./model}"

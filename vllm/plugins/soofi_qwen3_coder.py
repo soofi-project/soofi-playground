@@ -94,7 +94,7 @@ text in the final chunk (vLLM's DelegatingParser merges finish_streaming()
 into it and sets finish_reason "tool_calls"). Text that cannot be JSON is
 not delayed.
 
-Serving (vLLM 0.26.0, docker/serving.yml with .env's VLLM_TOOL_* values):
+Serving (vLLM 0.34.0, also 0.26.0; docker/serving.yml with .env's VLLM_TOOL_* values):
   --tool-parser-plugin /plugins/soofi_qwen3_coder.py
   --tool-call-parser soofi_qwen3_coder
 Each conversion is logged as "soofi_qwen3_coder: converted ...".
@@ -334,21 +334,36 @@ def could_start_call(s):
 
 
 try:
-    from vllm.entrypoints.openai.engine.protocol import (
-        DeltaFunctionCall,
-        DeltaMessage,
-        DeltaToolCall,
-        ExtractedToolCallInformation,
-        FunctionCall,
-        ToolCall,
-        make_tool_call_id,
-    )
+    import vllm  # noqa: F401
+except ImportError:  # host: only the matching functions above are used
+    Qwen3EngineToolParser = None
+else:
+    # Inside vLLM a failing import must surface: swallowing it left the parser
+    # unregistered and the server refused to start with a misleading message.
+    try:  # vLLM >= 0.34 (0.33?) moved the protocol classes here
+        from vllm.entrypoints.generate.base.protocol import (
+            DeltaFunctionCall,
+            DeltaMessage,
+            DeltaToolCall,
+            ExtractedToolCallInformation,
+            FunctionCall,
+            ToolCall,
+            make_tool_call_id,
+        )
+    except ImportError:  # vLLM 0.26
+        from vllm.entrypoints.openai.engine.protocol import (
+            DeltaFunctionCall,
+            DeltaMessage,
+            DeltaToolCall,
+            ExtractedToolCallInformation,
+            FunctionCall,
+            ToolCall,
+            make_tool_call_id,
+        )
     from vllm.logger import init_logger
     from vllm.parser.abstract_parser import DelegatingParser
     from vllm.tool_parsers import ToolParserManager
     from vllm.tool_parsers.qwen3_engine_tool_parser import Qwen3EngineToolParser
-except ImportError:  # host: only the matching functions above are used
-    Qwen3EngineToolParser = None
 
 if Qwen3EngineToolParser is not None:
     # Under "vllm." so that vLLM's log handler prints it (a plugin module is

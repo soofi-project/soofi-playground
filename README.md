@@ -1,13 +1,13 @@
 # soofi-playground — run Soofi-S locally
 
-Everything needed to **run the Soofi-S model on your own hardware**: pull a
-published variant from the Hugging Face Hub and serve it, or pull the fp16
-weights and build your own GGUF/MLX quantization first. Then chat with it,
+Everything needed to **run the Soofi-S model on your own hardware**: pull the
+published fp16 model from the Hugging Face Hub and serve it, or build your
+own GGUF/MLX quantization from it first. Then chat with it,
 put an agent on top of it, or try the industrial use cases.
 
 | You have | Route | Backend |
 |---|---|---|
-| An NVIDIA GPU with ≥ 48 GB | Pull a ready-made variant → **[Route A](#route-a-serve-a-published-variant-with-vllm)** | vLLM |
+| An NVIDIA GPU with ≥ 48 GB | Pull fp16, serve it as FP8 → **[Route A](#route-a-serve-the-published-model-with-vllm)** | vLLM |
 | A smaller NVIDIA GPU | Pull fp16 → build a GGUF → **[Route B](#route-b-build-a-gguf-for-llamacpp-or-ollama)** | llama.cpp (or Ollama) |
 | An Apple Silicon Mac | Pull fp16 → build an MLX quant → **[Route C](#route-c-build-an-mlx-quant-apple-silicon)** | oMLX / mlx-lm |
 
@@ -29,18 +29,18 @@ GPU backends, so the UI stays the same whichever one you start.
 
 ---
 
-## The published variants
+## The published model
 
-All under [`Soofi-Project`](https://huggingface.co/Soofi-Project) on the Hub.
-
-| Variant | What it is | Weights | Serve with |
-|---|---|---|---|
-| `Soofi-S-FP16` | The reasoning model, and **the source for your own GGUF/MLX builds** | fp16 | vLLM |
-| `Soofi-S-FP8` | FP8 weights, about half the fp16 weight memory | FP8 E4M3 | vLLM |
+[`Soofi-Project-Beta/Soofi-S`](https://huggingface.co/Soofi-Project-Beta/Soofi-S)
+on the Hub: the reasoning model in fp16, served with vLLM, and **the source
+for your own GGUF/MLX builds**. It is the only published variant; vLLM
+converts it to FP8 while loading (`VLLM_QUANTIZATION`, see
+[Precision and activations](#precision-and-activations)). During
+the beta it lives under the `Soofi-Project-Beta` organization.
 
 Soofi-S is a hybrid Mamba-2/MoE model, 30B parameters in total, 3.5B active
 per token. GGUF and MLX builds are not published; you build them from
-`Soofi-S-FP16` with the scripts here (Routes B and C).
+`Soofi-S` with the scripts here (Routes B and C).
 
 ## Requirements
 
@@ -48,14 +48,16 @@ per token. GGUF and MLX builds are not published; you build them from
 - For vLLM / llama.cpp / Ollama: an **NVIDIA GPU** with driver and the
   [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
   The backend services reserve all GPUs.
-- For Route C: an **Apple Silicon Mac**. No Docker there — Docker on macOS
-  does not expose Metal.
+- For Route C: an **Apple Silicon Mac**. The model runs natively there —
+  Docker on macOS does not expose Metal. Docker ([Colima](https://github.com/abiosoft/colima)
+  or Docker Desktop) is needed only for the agents and Open WebUI, see
+  [Agents on a Mac](#agents-on-a-mac).
 - The `hf` CLI for downloads:
   `curl -LsSf https://hf.co/cli/install.sh | bash -s`
   (or `pip install -U "huggingface_hub[cli]"`).
-- Recommended: log in once with `hf auth login` (or export `HF_TOKEN`).
-  Anonymous downloads are rate-limited and noticeably slower for checkpoints
-  of this size.
+- A Hugging Face account with access to `Soofi-Project-Beta` (the model is
+  not public during the beta), logged in once with `hf auth login` (or
+  export `HF_TOKEN`). Without both, the download fails with 401.
 
 ## Setup: your `.env`
 
@@ -65,15 +67,16 @@ All settings live in `.env`, which is not in the repo. Copy the template once:
 cp .env.template .env
 ```
 
-The defaults are for **one NVIDIA GPU** running vLLM with `Soofi-S-FP8`
+The defaults are for **one NVIDIA GPU** running vLLM with `Soofi-S`
 (`COMPOSE_PROFILES=vllm,litellm`). Every setting is commented there; the ones
 you are most likely to touch:
 
 | Setting | What for |
 |---|---|
 | `COMPOSE_PROFILES` | which backend and which extras start (see below) |
-| `VLLM_MODEL` | the checkpoint directory under `files/` (`Soofi-S-FP8` or `Soofi-S-FP16`) |
-| `VLLM_DP_SIZE` | set to your number of GPUs (one model copy per GPU) |
+| `VLLM_MODEL` | the checkpoint directory under `files/` (`Soofi-S`) |
+| `VLLM_QUANTIZATION` | `fp8_per_channel` (default, half the memory) or empty for 16 bit |
+| `VLLM_DP_SIZE` | set to your number of GPUs (data parallel: attention runs on each GPU, the MoE experts are split across them) |
 | `GGUF_FILE`, `LLAMACPP_NGL` | which GGUF llama.cpp serves, and how many layers go on the GPU |
 | `MAX_MODEL_LEN` | context length; the agents need ≥ 64000 (default 131072) |
 
@@ -98,10 +101,10 @@ After a `git pull`, `diff .env.template .env` shows settings added since.
 
 ---
 
-## Route A: serve a published variant with vLLM
+## Route A: serve the published model with vLLM
 
 ```bash
-hf download Soofi-Project/Soofi-S-FP8 --local-dir files/Soofi-S-FP8
+hf download Soofi-Project-Beta/Soofi-S --local-dir files/Soofi-S
 docker compose up -d
 ```
 
@@ -113,7 +116,7 @@ Follow it with `docker compose logs -f vllm`.
   http://localhost:4000/v1 (through the LiteLLM gateway)
 - **vLLM log**: `logs/vllm/vllm.log`, kept across container restarts
 
-The served model name is always `soofi-s`, whichever variant `VLLM_MODEL`
+The served model name is always `soofi-s`, whatever checkpoint `VLLM_MODEL`
 points at:
 
 ```bash
@@ -156,7 +159,8 @@ exporters only read the GPUs and cost no measurable throughput.
 
 All agents reach Soofi-S through the LiteLLM gateway under the model name
 `Soofi-S (Agent Backend)`, which routes to whichever backend is running — so
-each works with `vllm` and with `cpp` without config changes. Each agent runs
+each works with `vllm`, with `cpp` and with a model server on a Mac host
+([below](#agents-on-a-mac)) without config changes. Each agent runs
 in its own container and works only in its own workspace directory
 (gitignored), never on this repo.
 
@@ -172,6 +176,39 @@ Soofi-S sometimes ends an agent turn in a way the agent framework does not
 expect (announcing completion with a shell command, or writing a tool call as
 text). The tool-call parser, the gateway and the guard plugins for opencode
 and Pi catch these cases; nothing needs to be configured for that.
+
+### Agents on a Mac
+
+On a Mac the model runs natively (Route C) and only the agents, LiteLLM and
+Open WebUI run in Docker — Colima or Docker Desktop, no GPU needed in the
+containers. LiteLLM reaches the host server under `host.docker.internal`.
+
+1. Serve your MLX build on the host, on port 10240. With mlx-lm, from the
+   repo root:
+   ```bash
+   .venv/bin/mlx_lm.server --model files/Soofi-S-MLX-6bit-MIX --port 10240
+   ```
+   With oMLX, set its port to 10240 (or change `HOST_LLM_BASE_URL`).
+2. In `.env`, set `HOST_LLM_MODEL` to the id the server expects:
+   `openai/Soofi-S-MLX-6bit-MIX` for oMLX (the directory name),
+   `openai/files/Soofi-S-MLX-6bit-MIX` for mlx_lm.server (its `--model`).
+   If the server requires an API key (oMLX can), put it in
+   `HOST_LLM_API_KEY`. The agents expect a context of 131072 tokens
+   (≥ 64000); the server and the Mac's memory have to allow that.
+3. Start the stack without a GPU backend, e.g. with Hermes:
+   ```bash
+   COMPOSE_PROFILES=litellm,agent scripts/up_agent.sh
+   ```
+   The same works for `opencode` (`COMPOSE_PROFILES=litellm,opencode
+   scripts/up_opencode.sh`), `openclaw` and `scripts/pi.sh`.
+
+In Open WebUI the model appears as `Soofi-S (Host)`. LiteLLM probes its
+backends every 30 s; in the first half minute after it starts, an agent
+request may still fail on one of the absent GPU backends (it is retried).
+Variables exported in your shell (`COMPOSE_PROFILES`, `*_UID`, ...) take
+precedence over `.env`. If a page on `localhost` shows something other than
+expected, check for a second listener on the port, such as an IDE's port
+forward (`lsof -nP -iTCP:4000 -sTCP:LISTEN`).
 
 ### Hermes Agent
 
@@ -264,12 +301,12 @@ only needed to serve. Plan for ~90 GB of free disk beyond the download: the
 unquantized intermediate is ~63 GB, `Q5_K_M` ~25 GB.
 
 ```bash
-hf download Soofi-Project/Soofi-S-FP16 --local-dir files/Soofi-S-FP16
+hf download Soofi-Project-Beta/Soofi-S --local-dir files/Soofi-S
 docker build -t soofi-gguf-builder gguf/
 
 docker run --rm \
   --user "$(id -u):$(id -g)" \
-  -v "$PWD/files/Soofi-S-FP16:/work/model" \
+  -v "$PWD/files/Soofi-S:/work/model" \
   -v "$PWD/files:/work/gguf" \
   -e NAME=soofi-s \
   -e QUANTS="Q5_K_M" \
@@ -341,10 +378,10 @@ Host scripts, no Docker. `mlx/setup_env.sh` creates `.venv` with mlx-lm and
 checks that Metal works.
 
 ```bash
-hf download Soofi-Project/Soofi-S-FP16 --local-dir files/Soofi-S-FP16
+hf download Soofi-Project-Beta/Soofi-S --local-dir files/Soofi-S
 mlx/setup_env.sh
-SRC=files/Soofi-S-FP16 PATH="$PWD/.venv/bin:$PATH" mlx/mlx_convert.sh
-# -> files/Soofi-S-FP16-MLX-6bit-MIX
+SRC=files/Soofi-S PATH="$PWD/.venv/bin:$PATH" mlx/mlx_convert.sh
+# -> files/Soofi-S-MLX-6bit-MIX
 ```
 
 The defaults build the recommended 6bit-MIX. Other builds:
@@ -373,11 +410,11 @@ The numbers behind this are in
 With **[oMLX](https://omlx.ai)** ([jundot/omlx](https://github.com/jundot/omlx)),
 a native Apple Silicon server in the macOS menu bar with continuous batching
 and an SSD-backed KV cache, OpenAI- and Anthropic-compatible: point it at the
-directory that contains `Soofi-S-FP16-MLX-6bit-MIX`. Or with plain mlx-lm:
+directory that contains `Soofi-S-MLX-6bit-MIX`. Or with plain mlx-lm:
 
 ```bash
-.venv/bin/mlx_lm.server --model files/Soofi-S-FP16-MLX-6bit-MIX --port 8080
-.venv/bin/mlx_lm.generate --model files/Soofi-S-FP16-MLX-6bit-MIX --prompt "Hallo"
+.venv/bin/mlx_lm.server --model files/Soofi-S-MLX-6bit-MIX --port 8080
+.venv/bin/mlx_lm.generate --model files/Soofi-S-MLX-6bit-MIX --prompt "Hallo"
 ```
 
 ---
@@ -408,8 +445,8 @@ python3 usecases/maintenance-reports/run.py           # or one case on the comma
 Against an MLX build on a Mac, no Docker stack needed:
 
 ```bash
-.venv/bin/mlx_lm.server --model files/Soofi-S-FP16-MLX-6bit-MIX --port 10240 &
-export BASE_URL=http://localhost:10240/v1 MODEL=files/Soofi-S-FP16-MLX-6bit-MIX
+.venv/bin/mlx_lm.server --model files/Soofi-S-MLX-6bit-MIX --port 10240 &
+export BASE_URL=http://localhost:10240/v1 MODEL=files/Soofi-S-MLX-6bit-MIX
 python3 usecases/webui/server.py
 ```
 
@@ -425,7 +462,7 @@ Both quantization paths ship a perplexity comparison that scores every build
 
 ```bash
 # MLX
-SRC=files/Soofi-S-FP16 mlx/perplexity_compare.sh
+SRC=files/Soofi-S mlx/perplexity_compare.sh
 
 # GGUF — wikitext-2's test split is the conventional corpus
 curl -LO https://huggingface.co/datasets/ggml-org/ci/resolve/main/wikitext-2-raw-v1.zip
@@ -444,7 +481,7 @@ to hours.
 ### Results
 
 Measured on Soofi-S before release (same architecture and weights format as
-`Soofi-S-FP16`). Lower is better; only the **delta to the unquantized
+`Soofi-S`). Lower is better; only the **delta to the unquantized
 source** matters.
 
 **MLX**, 1024 samples × 512 tokens, seed 123. English is mlx-lm's default
@@ -495,7 +532,7 @@ for MLX and `corpus.txt` for GGUF:
 
 ```bash
 .venv/bin/python scripts/make_de_corpus.py      # -> files/de-corpus/
-SRC=files/Soofi-S-FP16 DATA=files/de-corpus mlx/perplexity_compare.sh
+SRC=files/Soofi-S DATA=files/de-corpus mlx/perplexity_compare.sh
 ```
 
 For GGUF, mount `files/de-corpus/corpus.txt` as `/work/corpus.txt` in the
@@ -506,10 +543,35 @@ Settings: `ARTICLES`, `MIN_CHARS`, `SEED`, `OUT`.
 
 ## Precision and activations
 
-**Every build here quantizes weights only**; activations run in 16 bit. That
-holds for both published variants and every GGUF or MLX build — llama.cpp
-and mlx-lm have no activation quantization at all, and `METHOD=mixed` only
-distributes bit widths across weight matrices.
+The published model is fp16. **vLLM converts it to FP8 while loading**
+(`VLLM_QUANTIZATION=fp8_per_channel`, the default): FP8 weights *and* FP8
+activations, scaled per channel and per token. Empty serves it in 16 bit.
+Measured on a pre-release checkpoint with the identical architecture, vLLM
+0.34, two GPUs:
+
+| | 16 bit | FP8 |
+|---|---|---|
+| weights per GPU (experts split over 2) | 31.6 GiB | 16.9 GiB |
+| KV cache per GPU | 7.0 M tokens | 9.0 M tokens |
+| decode, 1 session / 64 sessions | 167 / 3,030-3,230 tok/s | 237 / 4,940 tok/s |
+| perplexity, German Wikipedia | baseline | +1.7 % |
+| perplexity, English (wikitext-2) | baseline | +1.2 % |
+| [use cases](#industrial-use-cases), 8 cases x 5 runs | 346/370 | 342/370 |
+
+On **one GPU** (a larger card capped with `VLLM_GPU_MEMORY_UTILIZATION`,
+`VLLM_MAX_NUM_SEQS=256`): FP8 at 48 GB holds 30.5 GiB of weights and a KV
+cache of 1.6 M tokens (12 full 131k contexts), decode 257 tok/s with one
+session and 2,900 with 64; 16 bit at 80 GB holds 58.9 GiB of weights and
+1.8 M tokens, 175 / 1,870 tok/s. The perplexity of FP8 on one GPU matches
+the two-GPU run.
+
+The perplexity cost is small but real (well outside the run-to-run noise
+of ±0.1 %); the use-case difference is within noise. `fp8_per_tensor`
+crashes with more than one GPU in vLLM 0.34; `fp8_per_channel` does not.
+
+**The GGUF and MLX builds quantize weights only**; activations run in 16
+bit — llama.cpp and mlx-lm have no activation quantization at all, and
+`METHOD=mixed` only distributes bit widths across weight matrices.
 
 What you can lower is the **KV cache**, where memory goes at long context.
 All switches are off by default:
@@ -555,8 +617,11 @@ models live in `./ollama` and survive it.
 - **Only one backend at a time.** vLLM, llama.cpp and Ollama each reserve the
   whole GPU. `docker compose down` before switching.
 - **vLLM: out of memory at startup** — lower `MAX_MODEL_LEN` (agents need
-  ≥ 64000) or `VLLM_GPU_MEMORY_UTILIZATION`, or use `Soofi-S-FP8` instead of
-  FP16. Too small for either: take Route B.
+  ≥ 64000) or `VLLM_GPU_MEMORY_UTILIZATION`; with `VLLM_QUANTIZATION`
+  empty the weights need twice the memory. Still too small: take Route B.
+- **vLLM: `max_num_seqs (1024) exceeds available Mamba cache blocks`** — the
+  card is too small for that many concurrent sequences; keep
+  `VLLM_MAX_NUM_SEQS=256` (the template's value) below ~70 GB.
 - **`permission denied` writing to `files/` or an agent workspace** — Docker
   created the directory as root because it did not exist at `up`. Remove it
   and `mkdir` it yourself; the `scripts/up_*.sh` shortcuts do that for the
@@ -587,9 +652,11 @@ models live in `./ollama` and survive it.
 The serving stack, both quantization pipelines, the agents and the use cases
 were tested end to end on a pre-release Soofi-S checkpoint with the identical
 architecture, on NVIDIA Blackwell GPUs (Linux, WSL2) and an M-series Mac.
-They have **not yet been run against the released `Soofi-S-FP16` /
-`Soofi-S-FP8` downloads**. The KV-cache switches and MLX `QMODE` values
-other than `affine` are untested. Reports welcome.
+They have **not yet been run against the released `Soofi-S`
+download**. One GPU was tested by capping a larger card at 48 GB (FP8) and
+80 GB (16 bit), not on cards of that size. [Agents on a Mac](#agents-on-a-mac)
+were tested with oMLX on an M-series Mac under Colima. The KV-cache
+switches and MLX `QMODE` values other than `affine` are untested. Reports welcome.
 
 ---
 
@@ -603,24 +670,25 @@ something is the way it is, but do not copy machine-specific values from it.)
 **Before running anything, check yourself rather than asking:**
 
 1. **Hardware.** `nvidia-smi` (GPU count and VRAM), or `uname -sm` + memory
-   on a Mac, and the free disk for `files/` (FP8 ~32 GB, FP16 ~60 GB, a GGUF
+   on a Mac, and the free disk for `files/` (FP16 ~60 GB, a GGUF
    build ~90 GB extra, an MLX build ~25 GB extra).
 2. **Hugging Face login.** `hf auth whoami`. If the user is not logged in,
-   suggest they run `hf auth login` themselves before a download (anonymous
-   downloads are rate-limited) — never ask for the token in chat.
+   suggest they run `hf auth login` themselves before a download — during
+   the beta the model needs an account with access to `Soofi-Project-Beta`;
+   a 401 means no login or no access. Never ask for the token in chat.
 
 **When asked to serve the model, ask the user** (propose the default in
 brackets, derived from the hardware):
 
-- **Backend**: vLLM (≥ 48 GB VRAM), llama.cpp (smaller GPU), Ollama, or
+- **Backend**: vLLM (≥ 48 GB VRAM with the default FP8), llama.cpp (smaller GPU), Ollama, or
   oMLX / mlx-lm (Mac)?
-- **Variant**: for vLLM `Soofi-S-FP8` or `Soofi-S-FP16`; for llama.cpp
+- **Variant**: for vLLM `Soofi-S` (the only one); for llama.cpp
   `Q5_K_M` or `Q8_0`; for MLX `6bit-MIX` (or `4bit-MIX` on 32 GB).
 - **Extras**: monitoring (Grafana/Prometheus)? An agent — Hermes, opencode,
   Pi, OpenClaw — and if so, which workspace directory may it work in?
 - **Context length**: keep 131072, unless memory forces less (agents need
   ≥ 64000).
-- **Several GPUs**: one model copy per GPU (`VLLM_DP_SIZE`)?
+- **Several GPUs**: use all of them (`VLLM_DP_SIZE` = GPU count)?
 
 **When asked to quantize**: the defaults are 6bit-MIX for MLX and `Q5_K_M`
 for GGUF; confirm if the user names something else, and explain the
@@ -648,3 +716,12 @@ http://localhost:8765.
   URLs they now have (Open WebUI, API, Grafana, agent UIs).
 - Long steps (downloads, conversion, perplexity sweeps) run for minutes to
   hours: run them in the background and tell the user what is running.
+
+---
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Copyright 2026 Deutsches Forschungszentrum für Künstliche Intelligenz GmbH
+(DFKI). The model weights are not part of this repository and come with
+their own license on the Hugging Face Hub.

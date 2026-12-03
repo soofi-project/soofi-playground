@@ -53,7 +53,7 @@ parser both accepts and understands. NaN -> 0.0.
 Runs two ways:
   - standalone on the host, to patch a checkpoint that was converted before
     this step existed:
-        python mlx/sanitize_config_json.py /path/to/Soofi-S-FP16-MLX-4bit
+        python mlx/sanitize_config_json.py /path/to/Soofi-S-MLX-4bit
   - called by mlx_convert.sh (step 3) and imported by mlx_mixed_quant.py, so
     fresh conversions are clean.
 

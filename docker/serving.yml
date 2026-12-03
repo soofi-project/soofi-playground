@@ -15,7 +15,7 @@ x-gpu: &gpu
             capabilities: [gpu]
 
 services:
-  # --- vLLM: serves the published HF variants ------------------------------
+  # --- vLLM: serves the published HF model ---------------------------------
   vllm:
     <<: *gpu
     image: ${VLLM_IMAGE}
@@ -67,6 +67,10 @@ services:
       # auto = 16-bit KV cache. See .env / README "Precision and activations".
       - --kv-cache-dtype
       - "${VLLM_KV_CACHE_DTYPE}"
+      # Online quantization while loading (fp8_per_channel); vLLM reads the
+      # empty value as "none". See .env / README "Precision and activations".
+      - --quantization
+      - "${VLLM_QUANTIZATION}"
       - --enable-auto-tool-choice
       - --tool-call-parser
       - "${VLLM_TOOL_CALL_PARSER}"
@@ -80,17 +84,21 @@ services:
       # Prefix caching: vLLM leaves it OFF for this hybrid Mamba-2 model unless
       # asked, so every agent turn re-prefilled its whole context. See .env.
       - --${VLLM_PREFIX_CACHING}
-      # Replicas across GPUs (count: all above makes every card visible).
+      # Data parallel across GPUs (count: all above makes every card visible).
+      # Attention and Mamba layers run on every rank; for this MoE model vLLM
+      # splits the experts across the ranks (AllGather/ReduceScatter, no
+      # --enable-expert-parallel), so a card holds about half the weights at 2.
       - --data-parallel-size
       - "${VLLM_DP_SIZE}"
-      # Shards one replica across GPUs instead — for a checkpoint too big for
+      # Shards every layer across GPUs instead — for a checkpoint too big for
       # one card. TP x DP must not exceed the GPU count.
       - --tensor-parallel-size
       - "${VLLM_TP_SIZE}"
-      # Share of EACH card vLLM may take. 0.9 = vLLM 0.26's own default.
+      # Share of EACH card vLLM may take. 1.0 = vLLM 0.34's default (KV cache
+      # sized after warmup); lower it when other processes share the GPU.
       - --gpu-memory-utilization
       - "${VLLM_GPU_MEMORY_UTILIZATION}"
-      # Concurrent sequences per replica. 1024 = vLLM 0.26's own default on
+      # Concurrent sequences per replica. 1024 = vLLM's own default (0.26) on
       # cards with >= 70 GiB (256 below that). See .env.
       - --max-num-seqs
       - "${VLLM_MAX_NUM_SEQS}"
@@ -183,10 +191,19 @@ services:
       # For litellm/config.yaml's hermes-agent entry (api_key: os.environ/...).
       # Same default as the hermes service itself in this file.
       - HERMES_API_KEY=${HERMES_API_KEY}
+      # A model server on the host (oMLX / mlx_lm.server on a Mac), the third
+      # "Soofi-S (Agent Backend)" deployment. See .env.
+      - HOST_LLM_BASE_URL=${HOST_LLM_BASE_URL}
+      - HOST_LLM_MODEL=${HOST_LLM_MODEL}
+      - HOST_LLM_API_KEY=${HOST_LLM_API_KEY}
       # soofi_retry: retries of an empty agent reply (0 = off), and the model
       # groups it applies to. See litellm/soofi_retry.py and .env.
       - SOOFI_RETRY_EMPTY=${SOOFI_RETRY_EMPTY:-2}
       - SOOFI_RETRY_EMPTY_MODELS=${SOOFI_RETRY_EMPTY_MODELS:-Soofi-S (Agent Backend),Soofi-S (vLLM)}
+    # Colima and Docker Desktop resolve host.docker.internal on their own;
+    # Linux Docker needs this line.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
     restart: unless-stopped
     networks:
